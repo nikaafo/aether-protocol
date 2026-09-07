@@ -107,13 +107,11 @@ async fn run_server() -> Result<()> {
 async fn run_client() -> Result<()> {
     println!("🔌 Aether Echo Client");
     println!("   Connecting to 127.0.0.1:9000...");
-    let __hs_start = std::time::Instant::now();
 
     let config = Config::default();
     let mut conn = Connection::connect("127.0.0.1:9000", config).await?;
 
     println!("✅ Connected! Our CID: 0x{:08x}", conn.our_connection_id);
-    println!("   Handshake time: {} us", __hs_start.elapsed().as_micros());
     println!("   Peer CID: 0x{:08x}", conn.peer_connection_id.unwrap_or(0));
 
     // Отправляем несколько сообщений
