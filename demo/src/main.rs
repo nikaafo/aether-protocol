@@ -38,13 +38,12 @@ async fn run_server() -> Result<()> {
     println!("   Listening on 0.0.0.0:9000");
 
     let config = Config::default();
-    let socket = UdpSocket::bind("0.0.0.0:9000").await?;
-    let socket = Arc::new(socket);
+    let mut listener = Connection::bind("0.0.0.0:9000", identity, config).await?;
 
     println!("✅ Server is ready. Waiting for connections...\n");
 
     loop {
-        match Connection::accept(socket.clone(), &identity, &config).await {
+        match listener.accept().await {
             Ok(mut conn) => {
                 println!("📡 New connection accepted! CID: 0x{:08x}", conn.our_connection_id);
 
@@ -108,11 +107,13 @@ async fn run_server() -> Result<()> {
 async fn run_client() -> Result<()> {
     println!("🔌 Aether Echo Client");
     println!("   Connecting to 127.0.0.1:9000...");
+    let __hs_start = std::time::Instant::now();
 
     let config = Config::default();
     let mut conn = Connection::connect("127.0.0.1:9000", config).await?;
 
     println!("✅ Connected! Our CID: 0x{:08x}", conn.our_connection_id);
+    println!("   Handshake time: {} us", __hs_start.elapsed().as_micros());
     println!("   Peer CID: 0x{:08x}", conn.peer_connection_id.unwrap_or(0));
 
     // Отправляем несколько сообщений
