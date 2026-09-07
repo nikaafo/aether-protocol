@@ -38,13 +38,12 @@ async fn run_server() -> Result<()> {
     println!("   Listening on 0.0.0.0:9000");
 
     let config = Config::default();
-    let socket = UdpSocket::bind("0.0.0.0:9000").await?;
-    let socket = Arc::new(socket);
+    let mut listener = Connection::bind("0.0.0.0:9000", identity, config).await?;
 
     println!("✅ Server is ready. Waiting for connections...\n");
 
     loop {
-        match Connection::accept(socket.clone(), &identity, &config).await {
+        match listener.accept().await {
             Ok(mut conn) => {
                 println!("📡 New connection accepted! CID: 0x{:08x}", conn.our_connection_id);
 

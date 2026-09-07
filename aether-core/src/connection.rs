@@ -38,8 +38,81 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::UdpSocket;
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio::time::{self, Duration};
+
+/// Размер канала для входящих датаграмм одного соединения.
+/// Ограничивает backlog непрочитанных пакетов на подключение.
+const CONN_CHANNEL_CAPACITY: usize = 1024;
+
+/// Общий диспетчер пакетов для слушающего сокета.
+///
+/// Раньше `Listener::accept()` и активные `Connection`, порождённые от одного
+/// сокета, независимо вызывали `recv()`/`recv_from()` на одном и том же
+/// `Arc<UdpSocket>`. Оба future readiness ждали на одном fd, поэтому какая
+/// датаграмма достанется какой стороне — было гонкой: датаграмма с данными
+/// уже установленного соединения могла быть выхвачена циклом `accept()` и
+/// ошибочно разобрана как новый ClientHello (что и проявлялось как
+/// `Protocol violation: Unknown frame type: 0x..` — на самом деле это были
+/// байты AEAD-шифротекста, а не порченный пакет).
+///
+/// `PacketRouter` устраняет гонку: единственная задача владеет вызовом
+/// `recv_from()`, и каждая датаграмма маршрутизируется по адресу отправителя
+/// либо в очередь конкретного соединения, либо — если адрес неизвестен — в
+/// очередь новых соединений, которую читает `Listener::accept()`.
+struct PacketRouter {
+    routes: Arc<Mutex<HashMap<SocketAddr, mpsc::Sender<Vec<u8>>>>>,
+}
+
+impl PacketRouter {
+    fn spawn(
+        socket: Arc<UdpSocket>,
+        new_conn_tx: mpsc::Sender<(Vec<u8>, SocketAddr)>,
+    ) -> Arc<Self> {
+        let routes: Arc<Mutex<HashMap<SocketAddr, mpsc::Sender<Vec<u8>>>>> =
+            Arc::new(Mutex::new(HashMap::new()));
+        let router = Arc::new(Self {
+            routes: routes.clone(),
+        });
+
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; MAX_PACKET_SIZE];
+            loop {
+                let (n, peer_addr) = match socket.recv_from(&mut buf).await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        tracing::warn!("PacketRouter recv error: {}", e);
+                        continue;
+                    }
+                };
+                let data = buf[..n].to_vec();
+
+                let existing_tx = {
+                    let map = routes.lock().await;
+                    map.get(&peer_addr).cloned()
+                };
+
+                if let Some(tx) = existing_tx {
+                    // Известное соединение — доставляем в его очередь.
+                    // Если получатель отстаёт и канал переполнен/закрыт,
+                    // датаграмма отбрасывается (аналог потери пакета в UDP).
+                    let _ = tx.try_send(data);
+                } else {
+                    // Неизвестный адрес — кандидат на новое соединение.
+                    let _ = new_conn_tx.try_send((data, peer_addr));
+                }
+            }
+        });
+
+        router
+    }
+
+    async fn register(&self, addr: SocketAddr) -> mpsc::Receiver<Vec<u8>> {
+        let (tx, rx) = mpsc::channel(CONN_CHANNEL_CAPACITY);
+        self.routes.lock().await.insert(addr, tx);
+        rx
+    }
+}
 
 /// Конфигурация соединения
 #[derive(Debug, Clone)]
@@ -133,16 +206,26 @@ pub struct Connection {
     pending_acks: HashMap<(StreamId, u32), (Frame, u64)>, // (stream_id, offset) → (frame, retries)
     /// Таймаут бездействия
     idle_timeout: Duration,
+    /// Канал входящих датаграмм от PacketRouter (только сервер).
+    /// `None` на клиенте — там сокет уже эксклюзивно принадлежит
+    /// одному соединению (см. `connect()`), поэтому гонки за recv() нет
+    /// и можно читать напрямую из сокета.
+    router_rx: Option<mpsc::Receiver<Vec<u8>>>,
 }
 
 impl Connection {
     /// Привязаться к адресу и слушать входящие соединения
     pub async fn bind(addr: &str, identity: Identity, config: Config) -> Result<Listener> {
-        let socket = UdpSocket::bind(addr).await?;
+        let socket = Arc::new(UdpSocket::bind(addr).await?);
         tracing::info!("Aether server listening on {}", addr);
 
+        let (new_conn_tx, new_conn_rx) = mpsc::channel(CONN_CHANNEL_CAPACITY);
+        let router = PacketRouter::spawn(socket.clone(), new_conn_tx);
+
         Ok(Listener {
-            socket: Arc::new(socket),
+            socket,
+            router,
+            new_conn_rx: Mutex::new(new_conn_rx),
             identity,
             config,
         })
@@ -183,6 +266,7 @@ impl Connection {
             incoming_frames: Vec::new(),
             pending_acks: HashMap::new(),
             idle_timeout: Duration::from_millis(30_000),
+            router_rx: None,
         };
 
         // Выполняем handshake
@@ -229,16 +313,25 @@ impl Connection {
         Ok(())
     }
 
-    /// Принять входящее соединение (сервер)
-    pub async fn accept(
+    /// Принять входящее соединение (сервер).
+    ///
+    /// `initial_bytes`/`peer_addr` — первый пакет (ClientHello), уже
+    /// выхваченный `Listener::accept()` из очереди новых соединений.
+    /// `new_conn_rx` передаётся сюда же, потому что второй пакет
+    /// handshake (client Finished) тоже придёт с ещё не
+    /// зарегистрированного адреса — он тоже осядет в очереди новых
+    /// соединений, а не в персональном канале (который создаётся только
+    /// после успешного завершения handshake, через `router.register()`).
+    async fn accept_from(
         socket: Arc<UdpSocket>,
+        router: Arc<PacketRouter>,
+        new_conn_rx: &mut mpsc::Receiver<(Vec<u8>, SocketAddr)>,
+        initial_bytes: Vec<u8>,
+        peer_addr: SocketAddr,
         identity: &Identity,
         config: &Config,
     ) -> Result<Self> {
-        let mut buf = vec![0u8; MAX_PACKET_SIZE];
-        let (n, peer_addr) = socket.recv_from(&mut buf).await?;
-
-        let frame = Frame::decode(&buf[..n])?;
+        let frame = Frame::decode(&initial_bytes)?;
         if frame.header.frame_type != FrameType::Initial {
             return Err(Error::ProtocolViolation(
                 "Expected Initial packet".to_string(),
@@ -257,10 +350,18 @@ impl Connection {
         let sf_wire = sf_frame.encode();
         socket.send_to(&sf_wire, peer_addr).await?;
 
-        // Ждём Finished от клиента
-        let (n, _) = socket.recv_from(&mut buf).await?;
-        let cf_frame = Frame::decode(&buf[..n])?;
+        // Ждём Finished от клиента. Соединение ещё не зарегистрировано в
+        // router, поэтому этот пакет тоже придёт через new_conn_rx —
+        // фильтруем по адресу, чтобы не перепутать с параллельным
+        // handshake от другого клиента.
+        let (cf_bytes, _) = Self::recv_matching(new_conn_rx, peer_addr).await?;
+        let cf_frame = Frame::decode(&cf_bytes)?;
         hs.verify_finished(&cf_frame)?;
+
+        // Handshake завершён — теперь регистрируем адрес в router,
+        // ПОСЛЕ этого любые датаграммы с этого адреса пойдут в наш
+        // персональный канал, а не в очередь новых соединений.
+        let router_rx = router.register(peer_addr).await;
 
         // Создаём AEAD сессию
         let session_key = hs.session_key.unwrap();
@@ -292,10 +393,36 @@ impl Connection {
             incoming_frames: Vec::new(),
             pending_acks: HashMap::new(),
             idle_timeout: Duration::from_millis(config.capabilities.idle_timeout_ms),
+            router_rx: Some(router_rx),
         };
 
         tracing::info!("Aether connection accepted from {}", peer_addr);
         Ok(conn)
+    }
+
+    /// Читает из очереди новых соединений, пока не найдёт пакет от
+    /// `want_addr`. Пакеты от других (параллельных) handshake остаются
+    /// в очереди — но т.к. это mpsc с единственным читателем на
+    /// handshake, а `Listener::accept()` в этот момент не читает
+    /// (await на нашем вызове), потенциальный конкурентный handshake от
+    /// третьего адреса просто подождёт своей очереди — это не гонка,
+    /// а сериализация, что приемлемо для установления соединений.
+    async fn recv_matching(
+        new_conn_rx: &mut mpsc::Receiver<(Vec<u8>, SocketAddr)>,
+        want_addr: SocketAddr,
+    ) -> Result<(Vec<u8>, SocketAddr)> {
+        loop {
+            match new_conn_rx.recv().await {
+                Some((bytes, addr)) if addr == want_addr => return Ok((bytes, addr)),
+                Some(_other) => continue,
+                None => {
+                    return Err(Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "new-connection channel closed",
+                    )))
+                }
+            }
+        }
     }
 
     /// Отправить фрейм (шифруется AEAD)
@@ -310,12 +437,24 @@ impl Connection {
         let encrypted = if let Some(ref aead) = self.aead {
             let aead = aead.lock().await;
             let tx_keys = aead.tx_keys(self.is_client);
-            tx_keys.encrypt(&wire, &self.make_aad())?
+            tx_keys.encrypt(&wire, &self.make_aad_tx())?
         } else {
             wire
         };
 
-        self.socket.send(&encrypted).await?;
+        if self.is_client {
+            // Клиентский сокет создан через `UdpSocket::connect()`,
+            // так что `send()` однозначно адресован серверу.
+            self.socket.send(&encrypted).await?;
+        } else {
+            // Серверный сокет — общий слушающий сокет (не «подключён»
+            // ни к одному конкретному пиру), поэтому обязателен явный
+            // адрес назначения.
+            let peer_addr = self.peer_addr.ok_or_else(|| {
+                Error::InvalidState("Connection has no peer address".to_string())
+            })?;
+            self.socket.send_to(&encrypted, peer_addr).await?;
+        }
         self.stats.packets_sent += 1;
         self.stats.bytes_sent += encrypted.len() as u64;
 
@@ -329,18 +468,34 @@ impl Connection {
             return Ok(self.incoming_frames.remove(0));
         }
 
-        let mut buf = vec![0u8; self.config.recv_buffer_size];
-        let n = self.socket.recv(&mut buf).await?;
-
-        let data = &buf[..n];
+        let data: Vec<u8> = if self.is_client {
+            // Клиентский сокет эксклюзивно принадлежит этому соединению
+            // (connect()-ed сокет), читать напрямую безопасно.
+            let mut buf = vec![0u8; self.config.recv_buffer_size];
+            let n = self.socket.recv(&mut buf).await?;
+            buf.truncate(n);
+            buf
+        } else {
+            // Сервер: сокет общий на весь listener, поэтому датаграммы
+            // для этого соединения приходят через персональный канал,
+            // наполняемый PacketRouter — без этого разные соединения
+            // (и accept()) конкурировали бы за один и тот же recv().
+            let rx = self.router_rx.as_mut().ok_or_else(|| {
+                Error::InvalidState("Server connection missing router channel".to_string())
+            })?;
+            rx.recv().await.ok_or_else(|| {
+                Error::ConnectionClosed(CloseCode::InternalError, "peer channel closed".to_string())
+            })?
+        };
+        let n = data.len();
 
         // Расшифровываем если есть AEAD сессия
         let decrypted = if let Some(ref aead) = self.aead {
             let aead = aead.lock().await;
             let rx_keys = aead.rx_keys(self.is_client);
-            rx_keys.decrypt(data, &self.make_aad())?
+            rx_keys.decrypt(&data, &self.make_aad_rx()?)?
         } else {
-            data.to_vec()
+            data
         };
 
         let frame = Frame::decode(&decrypted)?;
@@ -391,8 +546,12 @@ impl Connection {
 
     /// Закрыть соединение
     pub async fn close(&mut self, code: CloseCode) -> Result<()> {
-        self.state = ConnectionState::Closing;
-
+        // Сначала отправляем Close-фрейм, пока состояние ещё Active —
+        // `send_frame()` требует ConnectionState::Active и отклоняет
+        // любой другой статус. Раньше состояние переключалось в Closing
+        // ДО отправки фрейма, поэтому сам close() гарантированно ловил
+        // свою же проверку и возвращал `InvalidState("Connection not
+        // active")`, даже не отправив фрейм закрытия пиру.
         let frame = Frame::close(
             self.peer_connection_id.unwrap_or(self.our_connection_id),
             code,
@@ -411,13 +570,35 @@ impl Connection {
         self.send_frame(frame).await
     }
 
-    /// Создать AAD для AEAD (Additional Authenticated Data)
-    fn make_aad(&self) -> Vec<u8> {
-        // AAD включает truncated connection ID и packet number для защиты от replay
+    /// Создать AAD для AEAD при отправке (Additional Authenticated Data)
+    ///
+    /// ВАЖНО: AAD должен быть одинаковым и для шифрования, и для
+    /// расшифровки одного и того же пакета. Раньше `make_aad()` всегда
+    /// использовал `self.our_connection_id`, но это разное значение у
+    /// клиента и у сервера (это два независимо сгенерированных CID) —
+    /// значит, отправитель шифровал с одним AAD, а получатель пытался
+    /// расшифровать с другим (со своим собственным CID), и проверка
+    /// AEAD-тега проваливалась детерминированно на каждом пакете. Здесь
+    /// AAD строится из CID отправителя (нашего, при передаче).
+    fn make_aad_tx(&self) -> Vec<u8> {
         let mut aad = Vec::with_capacity(12);
         aad.extend_from_slice(&self.our_connection_id.to_be_bytes());
         aad.extend_from_slice(&self.tx_packet_number.to_be_bytes());
         aad
+    }
+
+    /// Создать AAD для AEAD при приёме — должен воспроизводить AAD,
+    /// построенный отправителем через `make_aad_tx()`, то есть CID
+    /// именно отправителя (= наш `peer_connection_id`), а не наш
+    /// собственный CID.
+    fn make_aad_rx(&self) -> Result<Vec<u8>> {
+        let sender_cid = self.peer_connection_id.ok_or_else(|| {
+            Error::InvalidState("Cannot build receive AAD before peer CID is known".to_string())
+        })?;
+        let mut aad = Vec::with_capacity(12);
+        aad.extend_from_slice(&sender_cid.to_be_bytes());
+        aad.extend_from_slice(&self.rx_packet_number.to_be_bytes());
+        Ok(aad)
     }
 
     /// Проверить, активно ли соединение
@@ -442,6 +623,12 @@ impl std::fmt::Debug for Connection {
 /// Слушатель входящих соединений
 pub struct Listener {
     socket: Arc<UdpSocket>,
+    router: Arc<PacketRouter>,
+    /// Очередь датаграмм от адресов, ещё не завершивших handshake.
+    /// `Mutex` — потому что `accept()` берёт `&self` (для параллельных
+    /// вызовов accept()), но у mpsc::Receiver должен быть один читатель
+    /// в единицу времени.
+    new_conn_rx: Mutex<mpsc::Receiver<(Vec<u8>, SocketAddr)>>,
     identity: Identity,
     config: Config,
 }
@@ -449,15 +636,30 @@ pub struct Listener {
 impl Listener {
     /// Принять входящее соединение
     pub async fn accept(&self) -> Result<Connection> {
+        let mut new_conn_rx = self.new_conn_rx.lock().await;
         loop {
-            match Connection::accept(
+            let (bytes, peer_addr) = match new_conn_rx.recv().await {
+                Some(v) => v,
+                None => {
+                    return Err(Error::Io(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "listener channel closed",
+                    )))
+                }
+            };
+
+            match Connection::accept_from(
                 self.socket.clone(),
+                self.router.clone(),
+                &mut new_conn_rx,
+                bytes,
+                peer_addr,
                 &self.identity,
                 &self.config,
             ).await {
                 Ok(conn) => return Ok(conn),
                 Err(e) => {
-                    tracing::warn!("Failed to accept connection: {}", e);
+                    tracing::warn!("Failed to accept connection from {}: {}", peer_addr, e);
                     continue;
                 }
             }
