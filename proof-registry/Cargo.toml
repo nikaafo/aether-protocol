@@ -19,7 +19,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 thiserror = "2"
 ureq = { version = "2", features = ["json"] }
 hex = "0.4"
-base64 = "0.22"
+base64 = "0.23"
 sha2 = "0.10"
 async-trait = "0.1"
 object_store = { version = "0.14", features = ["aws"], optional = true }

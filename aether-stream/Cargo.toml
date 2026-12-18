@@ -42,7 +42,7 @@ tokio-tungstenite = { version = "0.24", optional = true }
 # HTTP types для WS-handshake и SSE (feature-gated, ws).
 http = { version = "1", optional = true }
 # base64 для кодирования данных в WS-фреймах (feature-gated, ws).
-base64 = { version = "0.22", optional = true }
+base64 = { version = "0.23", optional = true }
 # futures-util: SinkExt/StreamExt для WS-туннеля (feature-gated, ws).
 futures-util = { version = "0.3", optional = true }
 # TLS (feature-gated): rustls натив-roots из webpki-roots (no OpenSSL).
