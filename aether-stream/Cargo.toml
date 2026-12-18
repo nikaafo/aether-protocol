@@ -60,7 +60,7 @@ aether-stream = { path = ".", features = ["tls"] }
 # Для live-тестов реального HTTPS (polza/openai) и бенчмарков бюджет-метрик.
 # В dev-сборке по умолчанию выбирается TLS-фичефлаг, чтобы live-тест
 # реально соединялся по `https://` без reqwest.
-reqwest = { version = "0.12", features = ["stream", "json"] }
+reqwest = { version = "0.13", features = ["stream", "json"] }
 serde_json = "1"
 futures-util = "0.3"
 criterion = "0.5"
