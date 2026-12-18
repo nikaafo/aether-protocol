@@ -1,0 +1,34 @@
+# Aether edge — non-secret configuration (ConfigMap).
+# Все значения — НЕ секреты: модели, дефолтная модель, логирование.
+# Секреты (EDGE_API_KEYS, EDGE_SIGNING_KEY, TLS cert/key) — в Secret/Vault:
+# см. edge-secret.example.yaml и infra/vault/README.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: edge-config
+  namespace: aether
+  labels:
+    app: aether
+    tier: edge
+data:
+  EDGE_LISTEN: "0.0.0.0:9000"
+  # Входящий TLS: пути монтирования сертификатов (сами cert/key — в Secret,
+  # см. Deployment volume/secret; env во время старта подставляются из секрета).
+  EDGE_TLS_CERT: "/etc/aether/tls/server.crt"
+  EDGE_TLS_KEY: "/etc/aether/tls/server.key"
+  # Модели/провайдеры (JSON ModelSpec, см. README/prod qstart).
+  EDGE_MODELS: '[{"id":"m1","price_per_1m_tokens_usd":1.0,"cos":"interactive","budget_ms":200}]'
+  EDGE_MODEL_DEFAULT: "m1"
+  # Budget / OOO / silence (anti-bufferbloat / anti-HOL), значения по умолчанию.
+  EDGE_BUDGET_MS: "200"
+  EDGE_MAX_OOO: "8"
+  EDGE_CANCEL_THRESHOLD: "8"
+  EDGE_MAX_SILENCE_FIRST_MS: "10000"
+  EDGE_MAX_SILENCE_BETWEEN_MS: "30000"
+  # Rate-limit (P4): 0 = disabled. Per-key через EDGE_API_KEYS (секрет).
+  EDGE_RATE_LIMIT_PER_SEC: "0"
+  EDGE_RATE_LIMIT_PER_IP: "0"
+  # Graceful shutdown (P6): окно доводки in-flight SSE-ответов.
+  EDGE_SHUTDOWN_GRACE_MS: "5000"
+  RUST_LOG: "aether_edge=info"
+  LOG_FORMAT: "json"

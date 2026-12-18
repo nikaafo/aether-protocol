@@ -1,0 +1,54 @@
+[package]
+name = "aether-edge"
+version = "0.1.0"
+edition = "2021"
+description = "Aether Edge — HTTP/SSE LLM edge gateway with realtime SLA (deadline budget, partial-order, signed SLA check, /metrics)"
+license = "Apache-2.0"
+repository = "https://github.com/nikaafo/aether-protocol"
+keywords = ["aether", "edge", "llm", "streaming", "sla", "realtime"]
+categories = ["network-programming", "web-programming"]
+publish = false
+
+[dependencies]
+aether-core = { path = "../aether-core" }
+# SLA подпись (Ed25519) — прямое использование модуля подписи aether-transfer.
+aether-transfer = { path = "../aether-transfer" }
+# Б1: боевой upstream это https:// (openai/polza) — нужен TLS-транспорт
+# aether-stream (иначе LlmClient::connect вернёт LlmError::TlsDisabled).
+aether-stream = { path = "../aether-stream", features = ["tls"] }
+
+# Мини HTTP/1.1 сервер + SSE без тяжёлого фреймворка (следуя convention
+# aether-sdk/src/metrics_server.rs — только tokio + std).
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "net", "io-util", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "time", "json"] }
+anyhow = "1"
+rand = "0.8"
+hex = "0.4"
+# Auth: HMAC-SHA256-токены (JWT-подобные) + SHA256-хэши паролей.
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.21"
+# Метрики Prometheus (как в aether-sdk).
+metrics = "0.22"
+metrics-exporter-prometheus = "0.13"
+ed25519-dalek = "2"
+# P1: входящий TLS (server-side rustls). `tokio-rustls` оборачивает
+# `rustls::ServerConfig` в async `TlsAcceptor::accept`; используем те же
+# крейты, что и `aether-stream` (no OpenSSL, чистый Rust).
+rustls = { version = "0.23", default-features = true }
+tokio-rustls = "0.26"
+
+[dev-dependencies]
+# e2e-тест (tests/e2e.rs) использует tokio-клиент raw TCP и читает
+# реестр моделей; нужны те же фичи, что и в проде.
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+aether-stream = { path = "../aether-stream", features = ["tls", "ws"] }
+reqwest = { version = "0.12", features = ["stream", "json"] }
+rcgen = "0.14.10"
+
+[[bin]]
+name = "aether-edge"
+path = "src/main.rs"

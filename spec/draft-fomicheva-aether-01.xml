@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude" category="info"
+     docName="draft-fomicheva-aether-01"
+     ipr="trust200902" obsoletes="draft-fomicheva-aether-00" updates=""
+     submissionType="independent"
+     xml:lang="en" version="3">
+<front>
+  <title abbrev="Aether v2">Aether: L4 Transport with Self-Sovereign Identity, Reputation, and Contractual Delivery</title>
+  <seriesInfo name="Internet-Draft" value="draft-fomicheva-aether-01"/>
+  <author initials="V." surname="Fomicheva" fullname="Veronika Fomicheva">
+    <organization>Aether Protocol Working Group</organization>
+    <address>
+      <email>veronikafomich@yandex.ru</email>
+      <uri>https://github.com/nikaafo/aether-protocol</uri>
+    </address>
+  </author>
+  <date year="2026" month="August" day="24"/>
+  <area>Transport</area>
+  <workgroup>Independent Submission</workgroup>
+  <abstract>
+    <t>This document specifies Aether version 2 (v2), a transport-layer protocol (L4).
+    v2 builds on the wire-format and handshake of draft-fomicheva-aether-00 and adds a
+    self-sovereign identity model with a fresh rotation mechanism, a reputation layer
+    that ranks channel quality by observed delivery (Proof-of-Delivery), and a
+    contractual delivery guarantee (SlaObligation) under which compensation is paid
+    by fact on breach, without any transport-side token, treasury, or burning.</t>
+  </abstract>
+</front>
+<middle>
+<section anchor="v2-overview"><name>Overview of v2</name>
+  <t>draft-fomicheva-aether-00 defined a userspace L4 transport (frames, streams,
+  encryption, multi-path). v2 adds a small, neutral, and inspectable guarantee
+  envelope around delivery and a reputation layer that ranks relays by observed
+  behavior.</t>
+  <t>The framing, handshake and stream layers follow the approach of QUIC
+  <xref target="RFC9000" format="default" />; v2 layers the guarantee and reputation
+  envelopes on top of those layers without reopening their wire design.</t>
+  <ul>
+    <li>A transport-level <em>reputation</em> engine where relays are scored by
+      observed channel quality and honest delivery (Proof-of-Delivery).</li>
+    <li>A contractual <em>delivery obligation</em> (SlaObligation): an Ed25519-signed
+      commitment that on breach is compensated by contractual payment, not by
+      seizure of any stake.</li>
+    <li>No transport-side token or treasury: honest usage stays free, and the
+      transport does not settle or hold any funds.</li>
+  </ul>
+</section>
+
+<section anchor="reputation"><name>Reputation and Proof-of-Delivery</name>
+  <t>Rather than requiring a capital deposit, v2 builds trust on reputation. A relay
+  accumulates a score from its observed delivery record: good vs failed byte
+  delivery (<tt>GoodDeliveries / Total</tt>), recovered bytes, and latency. A live
+  control loop (<tt>probe -&gt; score -&gt; decide -&gt; rebuild -&gt; continue</tt>)
+  re-ranks peers and removes chronically failing ones from route selection.</t>
+  <section anchor="reputation-metrics"><name>Metrics</name>
+    <t>The reputation layer records per-peer counters: delivered bytes, recovered
+      bytes, dropped frames, and end-to-end latency. These are signed by the
+      delivering relay and verified by the receiving side, forming a trusted
+      observation record.</t>
+  </section>
+  <section anchor="reputation-ejection"><name>Ejection</name>
+    <t>A relay whose score consistently falls below a configured threshold is
+      deprioritized and, after persistent degradation, removed from route selection.
+      This is a routing-policy consequence, not a financial penalty.</t>
+  </section>
+</section>
+
+<section anchor="identity-v2"><name>Self-Sovereign Identity, Fresh Rotation</name>
+  <t>v2 keeps the v0.1 self-sovereign identity model (Ed25519 keypair owned by the
+  endpoint, never by the network) and strengthens privacy through <em>freshness</em>:
+  long-lived identity keys are not reused for probes. An endpoint may rotate its
+  identity with a signed subkey cert, so that a single compromised software release
+  does not permanently taint the endpoint's reputation.</t>
+  <t>The identity is carried in the handshake <tt>Finished</tt> extension and referenced
+  in every delivery obligation, so that guarantees are always anchored to a peer that
+  can actually be held to account.</t>
+</section>
+
+<section anchor="transfer-v2"><name>Deterministic Transfer</name>
+  <t>v2 defines a transfer mode for large payloads: a file or byte-range is sliced
+  into erasure-coded fragments, spread across (possibly multiple) relays, and the
+  receiving side reassembles them. Because the reputation and delivery obligation
+  are service-layer rather than financial settlement, transfer remains deterministic
+  under hostile conditions:</t>
+  <ul>
+    <li>Fragments are recoverable even when a bounded number of relays fail or lie.</li>
+    <li>A relay that withholds fragments is provably ejected by the same reputation
+      path as any other fault.</li>
+    <li>No per-byte fee can be demanded by a relay: the transport does not define
+      relay settlement.</li>
+  </ul>
+  <t>Delivery guarantees are <em>contractual</em>: a sending party and a relay may
+    sign an <tt>SlaObligation</tt> committing to delivery; if the obligation is
+    breached, the compensation is a contractual amount paid by fact via a payment
+    rail (e.g., managed fiat), not a burning of any stake.</t>
+</section>
+
+<section anchor="resilience"><name>Resilience against Adversarial Relays</name>
+  <t>Adversarial relays fall into three classes, each addressed explicitly:</t>
+  <ul>
+    <li><em>Eavesdropping</em> — blocked by mandatory encryption; class-A relays
+      may not inspect payloads.</li>
+    <li><em>Tampering</em> — detected by authenticated framing; a tampered fragment
+      is discarded and the fault attributed to the peer, lowering its reputation,
+      not by a slash.</li>
+    <li><em>Denial</em> — mitigated by erasure spread across independent relays and
+      by the ejection path that removes the offender from future selection.</li>
+  </ul>
+  <t>The transport deliberately carries no settlement: delivery is attested by a
+  signed Ed25519 obligation (`SlaObligation`), verifiable by any party, but the
+  protocol itself moves no value. This keeps the transport open, auditable, and
+  free for honest usage.</t>
+</section>
+
+<section anchor="realtime-streams"><name>Realtime Streams (v0.2)</name>
+  <t>In addition to the reliable byte-stream class, Aether v0.2 defines a
+  realtime stream class for interactive traffic (voice, game state, live control)
+  with partial-order delivery and deadline enforcement.</t>
+  <t>A realtime stream is opened with the <tt>StreamRealtimeOpen</tt> frame
+  (type 0x0A). The frame carries the stream specification in its extension chain:
+  <tt>LatencyBudget</tt> (extension type 0x09, 2-byte budget in milliseconds) and
+  <tt>Priority</tt> (1 byte). The 8-byte big-endian payload carries a
+  cancel token. Streams are numbered with the same stream-id space as regular
+  streams and multiplexed accordingly.</t>
+  <t>Data segments are carried in ordinary <tt>Data</tt> frames with offset 0.
+  Each segment payload is encoded as:</t>
+  <t><tt>sequence (u64) || deadline_ms (u64) || priority (u8) || payload</tt></t>
+  <t>On the receiving side, segments are buffered up to a bounded out-of-order
+  window (<tt>max_ooo</tt>). Segments whose deadline is missed while waiting for a
+  gap are discarded (anti-head-of-line), and the in-order window advances past
+  them, so a lossy network degrades smoothness without stalling the stream.</t>
+  <t>A realtime stream is cancelled with the <tt>StreamCancel</tt> frame
+  (type 0x0B), carrying the same cancel token; the receiver drops all buffered
+  segments for that stream. Path quality telemetry is advertised with the
+  <tt>PathTelemetry</tt> extension (type 0x06): RTT (u32, microseconds),
+  bandwidth estimate (u32, kbps), loss rate (u16, hundredths of a percent), and
+  an anticipation score (u8) used by the supervisor for make-before-break
+  path migration.</t>
+  <t>Realtime segments are not retransmitted: on timeout they are dropped by the
+  application deadline rather than by congestion control.</t>
+</section>
+
+<section anchor="security-considerations"><name>Security Considerations</name>
+  <t>As a transport protocol carrying mandatory encryption, Aether v2 keeps the
+  economic surface routing and reputation. The following areas are mandatory to
+  specify before the draft can be considered stable.</t>
+  <ul>
+    <li><em>Reputation integrity</em>: observation records must be authenticated
+      (Ed25519) and tamper-evident, so a peer cannot cheaply forge a good score.</li>
+    <li><em>Ejection cool-down</em>: a degraded peer must not be quickly re-admitted
+      and re-offend; the control loop enforces a configured cool-down before
+      re-joining routing.</li>
+    <li><em>Identity rotation</em>: a rotated identity must not hold reputation made
+      under the previous key; the rotation certificate must explicitly inherit or
+      reset reputations.</li>
+    <li><em>Custodial relays</em>: a relay that carries erasure-coded fragments for
+      other endpoints handles the data on behalf of others; the contractual
+      obligation must bind the responsible holder, and delivery must be attested.</li>
+  </ul>
+  <t>Editorial note: this section presents the security posture; the normative
+  details (observation schema, reputation function, obligation format) are left
+  for the full draft.</t>
+</section>
+
+<section anchor="iana-notes"><name>IANA Considerations</name>
+  <t>This document has no IANA actions in its current form, because it does not
+  define wire-level registries. Once the semantics are locked, the following
+  registrations are likely needed.</t>
+  <ul>
+    <li>The Aether handshake extension type space (the extension that carries the
+      delivery obligation).</li>
+    <li>Discovery service-code space (mDNS/DHT), if the discovery layer needs to
+      distinguish Aether v1 from v2.</li>
+  </ul>
+  <t>A future version should turn these bullets into actual IANA registries with
+  explicit allocation policies.</t>
+</section>
+</middle>
+<back>
+<references><name>Normative References</name>
+<t>This document defines no external normative dependencies; the basis of v2 is the
+prior Aether wire format (draft-fomicheva-aether-00).</t>
+</references>
+<references><name>Informative References</name>
+<reference anchor="RFC9000"><front><title>QUIC: A UDP-Based Multiplexed and Secure Transport</title><author initials="J." surname="IETF"/><date year="2021"/></front><seriesInfo name="RFC" value="9000"/></reference>
+<reference anchor="RFC9293"><front><title>Transmission Control Protocol (TCP)</title><author initials="W." surname="Seller"/><date month="August" year="2022"/></front><seriesInfo name="STD" value="7"/><seriesInfo name="RFC" value="9293"/></reference>
+<reference anchor="RFC768"><front><title>User Datagram Protocol</title><author initials="J." surname="Postel"/><date month="August" year="1980"/></front><seriesInfo name="STD" value="6"/><seriesInfo name="RFC" value="768"/></reference>
+</references>
+</back>
+</rfc>

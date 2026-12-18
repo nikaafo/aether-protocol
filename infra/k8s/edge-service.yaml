@@ -1,0 +1,21 @@
+# Aether edge — Service (внутренний ClusterIP / внешний LoadBalancer).
+# HTTP(S) :9000 (plain) / :8443 (TLS через ingress/Service). Порт контейнера 9000,
+# снаружи мапится через ingress (HTTPS 8443 или L7-терминация).
+#
+# ServiceMonitor (`prometheus-servicemonitor.yaml`) ссылается на порт по ИМЕНИ
+# (`port: http`) — поэтому каждый порт Service обязан иметь name.
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge
+  namespace: aether
+  labels:
+    app: aether
+    tier: edge
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 9000
+      targetPort: 9000
+      protocol: tcp

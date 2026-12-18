@@ -54,7 +54,10 @@ impl KeyVault for FileVault {
         let hex_str = hex_str.trim();
 
         if hex_str.len() != 64 {
-            return Err(format!("Invalid key length in {}: expected 64 hex chars", self.key_path));
+            return Err(format!(
+                "Invalid key length in {}: expected 64 hex chars",
+                self.key_path
+            ));
         }
 
         let mut seed = [0u8; 32];
@@ -103,7 +106,10 @@ impl KeyVault for EnvVault {
             .map_err(|e| format!("Invalid hex in {}: {}", self.var_name, e))?;
 
         if bytes.len() != 32 {
-            return Err(format!("Invalid seed length in {}: expected 32 bytes", self.var_name));
+            return Err(format!(
+                "Invalid seed length in {}: expected 32 bytes",
+                self.var_name
+            ));
         }
 
         let mut seed = [0u8; 32];

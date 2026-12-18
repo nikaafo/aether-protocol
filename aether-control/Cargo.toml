@@ -1,0 +1,52 @@
+[package]
+name = "aether-control"
+version = "0.1.0"
+edition = "2021"
+description = "Aether Control — policy decisions, delivery journal, action receipts and evidence API for AI agent actions"
+license = "Apache-2.0"
+repository = "https://github.com/nikaafo/aether-protocol"
+
+# ─── Features ───────────────────────────────────────────────────────────────
+[features]
+default = []
+# Durable, multi-tenant store (SQLx + Postgres). Без него — in-memory demo.
+postgres = ["dep:sqlx"]
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util"] }
+axum = "0.7"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+chrono = "0.4"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+base64 = "0.22"
+evidence-core = { path = "../evidence-core" }
+saas-core = { path = "../saas-core" }
+ureq = { version = "2", features = ["json"] }
+jsonwebtoken = "9"
+async-trait = "0.1"
+hmac = "0.12"
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio",
+    "postgres",
+    "macros",
+    "migrate",
+    "chrono",
+    "json",
+], optional = true }
+
+[[bin]]
+name = "aether-policy-sign"
+path = "src/bin/policy_sign.rs"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

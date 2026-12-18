@@ -1,0 +1,54 @@
+{
+  "description": "v1.0 with every added member: rule_id, rule_text_sha256, agent_id, idempotency_key_sha256, links",
+  "receipt": {
+    "spec": "aether-action-receipt/1.0",
+    "task_id": 42,
+    "action_id": "act-3042",
+    "actor": {
+      "agent": "refund-agent",
+      "org": "acme",
+      "agent_id": "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH",
+      "agent_id_method": "did:key"
+    },
+    "intent": {
+      "action": "issue_credit",
+      "target": "order-778",
+      "amount_cents": 42000,
+      "effect": "irreversible",
+      "basis": [
+        "ticket:TCK-4412",
+        "order:ORD-778"
+      ],
+      "idempotency_key": "key-credit-778",
+      "idempotency_key_sha256": "eb4624e4a68a0510fd3327d08f5707f8100da35875afa4d2a69dc44389a87ab5"
+    },
+    "policy": {
+      "id": "refunds-limit-v3",
+      "version": "v3",
+      "verdict": "allow",
+      "rule": "within auto-approve limit $500.00",
+      "rule_id": "auto_approve_limit",
+      "rule_text_sha256": "5b5296a000875b2db37915c191d310513d9329695a17343ffb6a1d93437f9a55"
+    },
+    "journal": [
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Sent",
+        "reason": "intent recorded, allow"
+      },
+      {
+        "agent": 2,
+        "attempt": 2,
+        "status": "Executed",
+        "reason": "credit issued in Stripe"
+      }
+    ],
+    "issued_at": "2026-12-16T09:41:03Z",
+    "links": {
+      "delegation_sha256": "cc867d2ede51c6c7318b913938743e9cb0a90a98062f76ff3d34f6f409e34b9f"
+    }
+  },
+  "canonical": "{\"action_id\":\"act-3042\",\"actor\":{\"agent\":\"refund-agent\",\"agent_id\":\"did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH\",\"agent_id_method\":\"did:key\",\"org\":\"acme\"},\"intent\":{\"action\":\"issue_credit\",\"amount_cents\":42000,\"basis\":[\"ticket:TCK-4412\",\"order:ORD-778\"],\"effect\":\"irreversible\",\"idempotency_key\":\"key-credit-778\",\"idempotency_key_sha256\":\"eb4624e4a68a0510fd3327d08f5707f8100da35875afa4d2a69dc44389a87ab5\",\"target\":\"order-778\"},\"journal\":[{\"agent\":0,\"attempt\":1,\"reason\":\"intent recorded, allow\",\"status\":\"Sent\"},{\"agent\":2,\"attempt\":2,\"reason\":\"credit issued in Stripe\",\"status\":\"Executed\"}],\"links\":{\"delegation_sha256\":\"cc867d2ede51c6c7318b913938743e9cb0a90a98062f76ff3d34f6f409e34b9f\"},\"policy\":{\"id\":\"refunds-limit-v3\",\"rule\":\"within auto-approve limit $500.00\",\"rule_id\":\"auto_approve_limit\",\"rule_text_sha256\":\"5b5296a000875b2db37915c191d310513d9329695a17343ffb6a1d93437f9a55\",\"verdict\":\"allow\",\"version\":\"v3\"},\"spec\":\"aether-action-receipt/1.0\",\"task_id\":42}",
+  "sha256": "c05613d6a512817017c5a32d0a04b00ba46651826c3814c46ba8a869319498f4"
+}

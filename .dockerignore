@@ -1,0 +1,17 @@
+target/
+**/target/
+.git/
+aether-core/fuzz/
+
+# Frontend: dependencies and build artifacts are not needed in the build context (`npm ci` installs them).
+frontend/node_modules/
+frontend/.next/
+frontend/*.tsbuildinfo
+frontend/next-env.d.ts
+
+# Python caches and local runtime
+__pycache__/
+**/__pycache__/
+*.pyc
+infra/.runtime/
+*.log

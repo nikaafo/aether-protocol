@@ -1,8 +1,12 @@
 [workspace]
-members = ["aether-core", "aether-sdk", "aether-gateway", "demo"]
+members = ["evidence-core", "saas-core", "proof-registry", "aether-core", "aether-sdk", "demo", "aether-relay", "aether-transfer", "aether-stream", "aether-edge", "aether-control"]
 resolver = "2"
+
+# The fuzz crate (aether-core/fuzz) builds separately with nightly + cargo-fuzz and must not be
+# part of the workspace (otherwise it breaks `cargo test --workspace`).
+exclude = ["aether-core/fuzz"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"

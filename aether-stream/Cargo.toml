@@ -1,0 +1,70 @@
+[package]
+name = "aether-stream"
+version = "0.1.0"
+edition = "2024"
+description = "Aether Stream — realtime LLM streaming SDK + aether-streamd daemon (PathTelemetry, CoS/SLA v0.2, latency budget)"
+license = "Apache-2.0"
+repository = "https://github.com/nikaafo/aether-protocol"
+keywords = ["aether", "stream", "realtime", "llm", "sla"]
+categories = ["network-programming", "multimedia"]
+
+[[bin]]
+name = "aether-streamd"
+path = "src/main.rs"
+
+[features]
+default = []
+# Реальный TLS для LLM-провайдера (`https://`). Вкл: `--features tls`.
+# Без него доступен только `http://` (localhost/mock) — для боевых LLM
+# (openai/polza) требуется этот фичефлаг.
+tls = ["dep:tokio-rustls", "dep:rustls", "dep:webpki-roots"]
+# KPI-мониторинг через aether-sdk (Prometheus-метрики). Вкл: `--features monitoring`.
+# Без него сборка остаётся лёгкой (без enterprise-SDK).
+monitoring = ["dep:aether-sdk"]
+# Fallback WebSocket/SSE-туннель для корпоративных сетей без UDP.
+# Добавляет WsTransport + авто-fallback UDP→WS в AetherClient.
+ws = ["dep:tokio-tungstenite", "dep:http", "dep:base64", "dep:futures-util"]
+
+[dependencies]
+aether-core = { path = "../aether-core" }
+aether-transfer = { path = "../aether-transfer" }
+# KPI-мониторинг (feature-gated): aether-sdk::AetherMetrics в StreamTransport::stats().
+aether-sdk = { path = "../aether-sdk", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "sync", "time", "io-util", "net"] }
+tracing = "0.1"
+tracing-subscriber = "0.3"
+hex = "0.4"
+rand = "0.8"
+# WebSocket fallback (feature-gated): WsTransport для корп. сетей без UDP.
+tokio-tungstenite = { version = "0.24", optional = true }
+# HTTP types для WS-handshake и SSE (feature-gated, ws).
+http = { version = "1", optional = true }
+# base64 для кодирования данных в WS-фреймах (feature-gated, ws).
+base64 = { version = "0.22", optional = true }
+# futures-util: SinkExt/StreamExt для WS-туннеля (feature-gated, ws).
+futures-util = { version = "0.3", optional = true }
+# TLS (feature-gated): rustls натив-roots из webpki-roots (no OpenSSL).
+tokio-rustls = { version = "0.26", optional = true }
+# rustls доступен как re-export через tokio-rustls, но мы используем его типы
+# (RootCertStore, ClientConfig, pki_types) напрямую — добавляем крейт явно.
+rustls = { version = "0.23", optional = true, default-features = false }
+webpki-roots = { version = "0.26", optional = true }
+
+[dev-dependencies]
+aether-core = { path = "../aether-core" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }
+# Live-тест подключается по `https://` — включаем TLS-фичефлаг в dev-сборке.
+aether-stream = { path = ".", features = ["tls"] }
+# Для live-тестов реального HTTPS (polza/openai) и бенчмарков бюджет-метрик.
+# В dev-сборке по умолчанию выбирается TLS-фичефлаг, чтобы live-тест
+# реально соединялся по `https://` без reqwest.
+reqwest = { version = "0.12", features = ["stream", "json"] }
+serde_json = "1"
+futures-util = "0.3"
+criterion = "0.5"
+
+[[bench]]
+name = "provider_latency"
+harness = false

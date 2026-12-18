@@ -61,14 +61,12 @@ pub struct SlaAlert {
 impl SlaPolicy {
     /// Load SLA policy from YAML string
     pub fn from_yaml(yaml: &str) -> Result<Self, String> {
-        serde_yaml::from_str(yaml)
-            .map_err(|e| format!("Failed to parse SLA policy: {}", e))
+        serde_yaml::from_str(yaml).map_err(|e| format!("Failed to parse SLA policy: {}", e))
     }
 
     /// Load SLA policy from JSON string
     pub fn from_json(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json)
-            .map_err(|e| format!("Failed to parse SLA policy: {}", e))
+        serde_json::from_str(json).map_err(|e| format!("Failed to parse SLA policy: {}", e))
     }
 
     /// Check if the given metrics satisfy the SLA guarantees

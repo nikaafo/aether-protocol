@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! # Aether Protocol — Core Library
 //!
 //! Aether — это транспортный протокол четвёртого уровня (L4), спроектированный
@@ -30,33 +31,80 @@
 //!
 //! // Клиент
 //! let mut conn = Connection::connect("127.0.0.1:9000", config).await?;
-//! let mut stream = conn.open_stream().await?;
-//! stream.write(b"Hello, Aether!").await?;
-//! let data = stream.read(1024).await?;
-//! stream.close().await?;
+//! let stream_id = conn.open_stream()?;
+//! // Передача данных: StreamHandle ↔ Connection (в разработке).
 //! # Ok(())
 //! # }
 //! ```
 
+pub mod adaptive_fec;
+pub mod anticipator;
+pub mod attestation;
+pub mod bayesian;
+pub mod conformance;
 pub mod congestion;
 pub mod connection;
 pub mod crypto;
 pub mod discovery;
+pub mod erasure;
 pub mod error;
+pub mod fabric;
+pub mod formals;
 pub mod framing;
 pub mod handshake;
 pub mod identity;
 pub mod multipath;
+pub mod multipath_egress;
+pub mod optimal_transport;
+pub mod path_supervisor;
+pub mod pgc;
+#[path = "portable-id.rs"]
+pub mod portable_id;
+pub mod queueing;
+pub mod realtime;
+pub mod reputation;
 pub mod stream;
 
 // Реэкспорт основных типов для удобного API
-pub use connection::{Config, Connection, Listener};
-pub use error::{Error, Result};
+pub use adaptive_fec::{AdaptiveFec, FecLevel};
+pub use attestation::{AttestedResponse, TeeKind, TeeMeasurement};
+pub use bayesian::{BetaDistribution, NormalDistribution, PathBelief, ucb_score};
+pub use conformance::V0_1;
+pub use congestion::{CongestionController, CongestionState, PidGains};
+pub use connection::{
+    Config, Connection, ConnectionStats, DoSConfig, ErasureFecConfig, Listener, RealtimeFecStats,
+};
+pub use erasure::{ErasureConfig, ErasureEncoder, ErasureSymbol};
+pub use error::{CloseCode, Error, Result};
+pub use formals::{
+    CoSClass, ErasureDeadlineModel, Guarantee, HopParams, MigrationChain, MigrationVerdict,
+    ObligationSpec, PathParams, SybilModel, SybilVerdict, Threshold, canonical_chain,
+    end_to_end_loss, executable, identity_stable, migration_preserves, min_redundancy, r_min_bound,
+    r_min_exact, recommended_overhead, success_probability,
+};
 pub use framing::{
-    ExtType, Extension, Frame, FrameType, LongHeader, Packet, ShortHeader, MAX_PACKET_SIZE,
+    ExtType, Extension, Frame, FrameType, LatencyBudgetData, LongHeader, MAX_PACKET_SIZE, Packet,
+    PathTelemetryData, ShortHeader, latency_budget_ext, path_telemetry_ext,
 };
 pub use identity::Identity;
-pub use stream::{Stream, StreamId, StreamState};
+pub use multipath::{PathId, PathManager, PathState};
+pub use multipath_egress::{EgressMode, PathEgress, PathEgressConfig, Route};
+pub use optimal_transport::{
+    OptimalPathManager, OptimalTransportConfig, OtCostWeights, optimal_transport_allocate,
+};
+pub use portable_id::{
+    MIGRATION_FLOOR, MIGRATION_TTL_SECS, MigrationCertificate, MigrationRequest, accept_and_seed,
+    accept_migration,
+};
+pub use queueing::{
+    QueueParams, buffer_size_packets, expected_queue_length, queue_wait,
+    target_utilization_for_budget, utilization,
+};
+pub use realtime::{InstantMs, Priority, RealtimeSegment, RealtimeStream, RealtimeStreamSpec};
+pub use reputation::{
+    AnticipationScore, DeliveryReceipt, NodeStat, ReputationLedger, route_preference,
+};
+pub use stream::{Stream, StreamHandle, StreamId, StreamState};
 
 /// Версия протокола Aether
 pub const AETHER_VERSION: u8 = 0;

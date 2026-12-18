@@ -1,69 +1,101 @@
-# Aether Protocol v0.1
+# Aether Protocol
 
-**Aether** — транспортный протокол четвёртого уровня (L4), спроектированный для замены TCP и UDP в сценариях, требующих мультиплексирования, шифрования, multi-path соединений и self-sovereign identity.
+**A decision and evidence layer for consequential actions: an action is allowed before it executes,
+and every execution produces a receipt any third party can verify offline.**
 
-## Возможности
+The point is not that you trust us. It is that you do not have to: a receipt is canonical JSON,
+digested with SHA-256 and signed with Ed25519, and it verifies **without a network and without
+Aether**. The verifier is open source, so the check is math, not a promise.
 
-- **Wire format** — 16-байтовый short header / 24-байтовый long header, TLV extension chain
-- **Handshake** — ClientHello → ServerHello → Finished, X25519 key exchange, Ed25519 identity proof
-- **Шифрование** — AES-256-GCM / ChaCha20-Poly1305, HKDF key derivation
-- **Self-sovereign identity** — Ed25519 ключи, проверка подлинности пиров
-- **Stream multiplexing** — до 262143 потоков на соединение, flow control
-- **Congestion control** — Aether-CC (гибрид BBRv3 + NewReno для шумных каналов)
-- **Multi-path** — миграция соединения, проверка путей
-- **Discovery** — mDNS/DHT обнаружение пиров
+Apache-2.0. The protocol and the verifier are free forever — an evidence format only the vendor can
+check is not evidence.
 
-## Структура проекта
+## What is in this repository
 
-```
-aether-protocol/
-├── aether-core/       # Основная библиотека протокола (Rust)
-│   ├── src/
-│   │   ├── lib.rs           # Публичный API, реэкспорты
-│   │   ├── framing.rs       # Wire format (encode/decode пакетов)
-│   │   ├── handshake.rs     # ClientHello, ServerHello, key derivation
-│   │   ├── crypto.rs        # AEAD шифрование, HKDF
-│   │   ├── connection.rs    # Управление соединением
-│   │   ├── stream.rs        # Управление потоками
-│   │   ├── congestion.rs    # Контроль перегрузки
-│   │   ├── multipath.rs     # Multi-path логика
-│   │   ├── identity.rs      # Ed25519 identity
-│   │   ├── discovery.rs     # mDNS/DHT
-│   │   └── error.rs         # Типы ошибок
-│   └── benches/             # Бенчмарки
-├── aether-sdk/        # SDK для интеграции
-├── demo/              # Демо-приложение
-├── spec/              # Спецификация протокола
-└── tests/             # Интеграционные тесты
-```
+| Path | What it is |
+|---|---|
+| `spec/` | the protocol and the receipt format: `action-receipt-v1.0.md` (**frozen**), error codes, conformance rules, the public test vectors and the IETF drafts |
+| `evidence-core/` | canonicalisation, SHA-256, Ed25519 — the digest scope lives here |
+| `aether-control/` | the decision engine: policy, journal, receipts, AuthZEN 1.0 PDP, keyring/JWKS |
+| `sdk/python`, `sdk/typescript` | receipt **verifiers** (the Rust verifier lives in `aether-control`) |
+| `scripts/aether_policy_gate.py` | CI gate: lint a policy, replay history, verify receipts |
+| `examples/` | policy-gate fixture, signed policy bundle, COAZ-MCP guard, no-code recipes |
+| `aether-core`, `aether-relay`, `aether-transfer`, `aether-stream`, `aether-edge` | the L4 transport and its bindings — Apache-2.0, **frozen** |
 
-## Быстрый старт
+The boundary between open and commercial code is written down in
+[`docs/OPEN_CORE.md`](docs/OPEN_CORE.md) and [ADR-001](docs/adr/ADR-001-open-core-boundary.md).
 
-```rust
-use aether_core::{Connection, Config, Identity};
-
-let identity = Identity::generate();
-let config = Config::default();
-
-// Сервер
-let mut listener = Connection::bind("0.0.0.0:9000", identity, config.clone()).await?;
-
-// Клиент
-let mut conn = Connection::connect("127.0.0.1:9000", config).await?;
-let mut stream = conn.open_stream().await?;
-stream.write(b"Hello, Aether!").await?;
-let data = stream.read(1024).await?;
-stream.close().await?;
-```
-
-## Сборка
+## Quickstart
 
 ```bash
-cd aether-core
-cargo build --release
-cargo test --lib   # 62 тестов
+cargo test --workspace          # unit + integration + doc tests
+bash scripts/handover_check.sh  # the definition of "ready": every claim has a command
+cargo run --bin aether-agent-chain   # intent -> policy -> journal -> proof
 ```
 
-## Лицензия
+Verify a receipt the way a third party would — no account, no key, no network:
 
-MIT License — см. [LICENSE](LICENSE).
+```bash
+python3 sdk/python/tests/test_receipt.py     # the Python verifier
+bash scripts/conformance/run.sh              # all implementations against the vectors
+```
+
+## The receipt
+
+A receipt records the intent, the rule that applied and its version, the verdict, the journal of
+attempts, and the digest and signature. `issued_at`, `proof` and `signature` are outside the digest
+scope; everything else is inside it. Change one member and the digest changes — or, for an unknown
+member, the verifier refuses with `E_MEMBER_UNKNOWN` rather than silently reporting a different
+digest.
+
+- Format: [`spec/action-receipt-v1.0.md`](spec/action-receipt-v1.0.md)
+- Why it will not change again: [`spec/FREEZE-POLICY.md`](spec/FREEZE-POLICY.md)
+- Error codes: [`spec/errors-v1.md`](spec/errors-v1.md)
+- Patent commitment: [`spec/PATENT-POLICY.md`](spec/PATENT-POLICY.md)
+
+## Conformance
+
+A format is carried by a third party when a third party's code passes the same vectors — not when a
+specification says it should.
+
+- Vectors: `spec/vectors/` — positive and negative cases, generated deterministically.
+- Implementations that pass them today: Rust, Python and TypeScript
+  ([`spec/IMPLEMENTATIONS.md`](spec/IMPLEMENTATIONS.md), regenerated by `scripts/build_implementations.py`).
+- Profiles 0.1–0.4 verify forever and are never rewritten; `1.0` is the frozen current profile.
+- A bounty is open for a second, external implementation: [`spec/BOUNTY.md`](spec/BOUNTY.md).
+
+## Interop, not a new API
+
+`aether-control` answers the AuthZEN 1.0 authorization API, so a gateway can ask it a decision
+without a custom integration:
+
+```bash
+cargo test -p aether-control --test authzen
+```
+
+It also accepts an OIDC `id_token` (RS256/ES256 via the IdP JWKS), API keys and edge sessions.
+
+## What this is not
+
+- **Not a text guardrail.** It does not read prompts; it decides about an action — amount, target,
+  irreversibility, duplication. A guardrail's verdict can be carried in the receipt as a fact.
+- **Not observability.** Traces describe what happened; this decides before and proves after.
+- **Not a workflow engine.** Keep your workflow; add the decision and the proof.
+- **Not an identity provider.** It answers "may this action happen now, under which rule version".
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`GOVERNANCE.md`](GOVERNANCE.md). The spec is the source
+of truth: a change to the wire format or the receipt semantics starts with a PR to `spec/`, then the
+code. Every commit passes `cargo fmt`, `clippy -D warnings`, the full test suite and the conformance
+run.
+
+## Security
+
+Do not open a public issue for a vulnerability — see [`SECURITY.md`](SECURITY.md).
+
+## License
+
+Apache-2.0 — see [`LICENSE`](LICENSE). The protocol, the specifications, the verifier and the
+control-plane code in this repository are Apache-2.0. Hosted services and enterprise features are
+sold separately; this licence covers the code here unless a file states otherwise.

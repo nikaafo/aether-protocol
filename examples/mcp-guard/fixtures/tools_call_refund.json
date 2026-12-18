@@ -1,0 +1,14 @@
+{
+  "jsonrpc": "2.0",
+  "id": 42,
+  "method": "tools/call",
+  "params": {
+    "name": "issue_credit",
+    "arguments": {
+      "order_id": "order-778",
+      "amount_cents": 42000,
+      "idempotency_key": "idem-mcp-778",
+      "basis": ["ticket:TCK-4412"]
+    }
+  }
+}

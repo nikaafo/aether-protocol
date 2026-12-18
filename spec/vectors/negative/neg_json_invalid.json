@@ -1,0 +1,15 @@
+{
+  "vector": "neg_json_invalid",
+  "profile": "unknown",
+  "description": "Bytes that are not JSON fail before any semantics.",
+  "options": {
+    "require_proof": false
+  },
+  "raw": "{\"spec\":",
+  "expect": {
+    "accepted": false,
+    "errors": [
+      "E_JSON_INVALID"
+    ]
+  }
+}

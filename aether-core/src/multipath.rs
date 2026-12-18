@@ -13,7 +13,7 @@
 
 use crate::crypto;
 use crate::error::{Error, Result};
-use crate::framing::{Extension, ExtType, Frame};
+use crate::framing::{ExtType, Frame};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::Instant;
@@ -38,6 +38,8 @@ pub struct PathState {
     pub packets_lost: u64,
     /// Отправлено пакетов через этот путь
     pub packets_sent: u64,
+    /// Принято кадров, помеченных этим `PathId` (атрибуция приёма)
+    pub packets_received: u64,
     /// Время последней активности
     pub last_active: Instant,
     /// Nonce для проверки пути
@@ -54,6 +56,7 @@ impl PathState {
             rtt_us: 0,
             packets_lost: 0,
             packets_sent: 0,
+            packets_received: 0,
             last_active: Instant::now(),
             challenge_nonce: None,
         }
@@ -103,11 +106,7 @@ impl PathManager {
     }
 
     /// Зарегистрировать основной путь
-    pub fn register_primary(
-        &mut self,
-        local_addr: SocketAddr,
-        remote_addr: SocketAddr,
-    ) -> PathId {
+    pub fn register_primary(&mut self, local_addr: SocketAddr, remote_addr: SocketAddr) -> PathId {
         let mut path = PathState::new(0, local_addr, remote_addr);
         path.active = true;
         self.paths.insert(0, path);
@@ -138,11 +137,7 @@ impl PathManager {
         path.last_active = Instant::now();
         self.paths.insert(path_id, path);
 
-        let frame = Frame::path_challenge(
-            (self.connection_id >> 32) as u32,
-            path_id,
-            nonce,
-        );
+        let frame = Frame::path_challenge((self.connection_id >> 32) as u32, path_id, nonce);
 
         Ok((frame, path_id))
     }
@@ -152,8 +147,14 @@ impl PathManager {
         let path_id = self.extract_path_id(frame)?;
         let nonce = if frame.payload.len() >= 8 {
             u64::from_be_bytes([
-                frame.payload[0], frame.payload[1], frame.payload[2], frame.payload[3],
-                frame.payload[4], frame.payload[5], frame.payload[6], frame.payload[7],
+                frame.payload[0],
+                frame.payload[1],
+                frame.payload[2],
+                frame.payload[3],
+                frame.payload[4],
+                frame.payload[5],
+                frame.payload[6],
+                frame.payload[7],
             ])
         } else {
             return Err(Error::ProtocolViolation(
@@ -161,9 +162,10 @@ impl PathManager {
             ));
         };
 
-        let path = self.paths.get_mut(&path_id).ok_or_else(|| {
-            Error::ProtocolViolation(format!("Unknown path ID: {}", path_id))
-        })?;
+        let path = self
+            .paths
+            .get_mut(&path_id)
+            .ok_or_else(|| Error::ProtocolViolation(format!("Unknown path ID: {}", path_id)))?;
 
         // Проверяем nonce
         if path.challenge_nonce != Some(nonce) {
@@ -178,7 +180,12 @@ impl PathManager {
         path.challenge_nonce = None;
         path.last_active = Instant::now();
 
-        tracing::info!("Path {} activated: {:?} → {:?}", path_id, path.local_addr, path.remote_addr);
+        tracing::info!(
+            "Path {} activated: {:?} → {:?}",
+            path_id,
+            path.local_addr,
+            path.remote_addr
+        );
         Ok(path_id)
     }
 
@@ -192,8 +199,14 @@ impl PathManager {
         let path_id = self.extract_path_id(frame)?;
         let nonce = if frame.payload.len() >= 8 {
             u64::from_be_bytes([
-                frame.payload[0], frame.payload[1], frame.payload[2], frame.payload[3],
-                frame.payload[4], frame.payload[5], frame.payload[6], frame.payload[7],
+                frame.payload[0],
+                frame.payload[1],
+                frame.payload[2],
+                frame.payload[3],
+                frame.payload[4],
+                frame.payload[5],
+                frame.payload[6],
+                frame.payload[7],
             ])
         } else {
             return Err(Error::ProtocolViolation(
@@ -202,23 +215,24 @@ impl PathManager {
         };
 
         // Создаём или обновляем путь
-        let path = self.paths.entry(path_id).or_insert_with(|| {
-            PathState::new(path_id, local_addr, remote_addr)
-        });
+        let path = self
+            .paths
+            .entry(path_id)
+            .or_insert_with(|| PathState::new(path_id, local_addr, remote_addr));
         path.remote_addr = remote_addr;
         path.last_active = Instant::now();
 
         // Создаём ответ
-        let response = Frame::path_response(
-            (self.connection_id >> 32) as u32,
-            path_id,
-            nonce,
-        );
+        let response = Frame::path_response((self.connection_id >> 32) as u32, path_id, nonce);
 
         // Помечаем путь как активный
         path.active = true;
 
-        tracing::info!("PathChallenge from {} accepted as path {}", remote_addr, path_id);
+        tracing::info!(
+            "PathChallenge from {} accepted as path {}",
+            remote_addr,
+            path_id
+        );
         Ok((response, path_id))
     }
 
@@ -252,6 +266,11 @@ impl PathManager {
             .collect()
     }
 
+    /// Read-only view of all known paths (used by optimal-transport planning).
+    pub fn paths(&self) -> &HashMap<PathId, PathState> {
+        &self.paths
+    }
+
     /// Обновить статистику пути
     pub fn record_send(&mut self, path_id: PathId) {
         if let Some(path) = self.paths.get_mut(&path_id) {
@@ -263,6 +282,17 @@ impl PathManager {
     pub fn record_loss(&mut self, path_id: PathId) {
         if let Some(path) = self.paths.get_mut(&path_id) {
             path.packets_lost += 1;
+        }
+    }
+
+    /// Входящий трафик по пути: путь жив, даже если мы по нему не отправляли.
+    ///
+    /// Нужен для атрибуции приёма по `ExtType::PathId`: без него `check_timeouts`
+    /// гасил бы путь, по которому идёт только приём.
+    pub fn record_receive(&mut self, path_id: PathId) {
+        if let Some(path) = self.paths.get_mut(&path_id) {
+            path.packets_received += 1;
+            path.last_active = Instant::now();
         }
     }
 
@@ -288,17 +318,158 @@ impl PathManager {
         }
     }
 
+    /// Распределить `total_bytes` между активными путями алгоритмом
+    /// **water-filling** (Aether-Math, модуль 5).
+    ///
+    /// Идея: «наливаем» трафик ровным слоем; путь, который достиг своей
+    /// пропускной способности, перестаёт принимать воду, а остаток
+    /// растекается по свободным путям.
+    ///
+    /// Пропускная способность пути оценивается по обратному RTT
+    /// (эвристика BBR без зондирования):
+    /// ```text
+    /// capacity_i = k / rtt_i
+    /// ```
+    /// Вода поднимается до уровня `h`, пока не будут распределены все байты.
+    ///
+    /// Возвращает `Vec<(PathId, bytes)>` — сколько байт отправить по каждому
+    /// пути. Сумма ≈ `total_bytes` (остаток округления добавляется первому).
+    pub fn water_fill_allocation(&self, total_bytes: u64) -> Vec<(PathId, u64)> {
+        let active: Vec<(PathId, &PathState)> = self.active_paths().into_iter().collect();
+
+        if active.is_empty() {
+            return vec![];
+        }
+
+        // Пропускные способности (байт/с), оцениваемые как k / rtt.
+        let k = 1_000_000_000.0; // 1e9 масштабный коэффициент (подбирается к сети)
+        let caps: Vec<f64> = active
+            .iter()
+            .map(|(_, p)| {
+                if p.rtt_us > 0 {
+                    k / p.rtt_us as f64
+                } else {
+                    k / 100_000.0 // дефолт 100ms
+                }
+            })
+            .collect();
+
+        // Вода: пока есть нераспределённые байты и свободные пути,
+        // равномерно повышаем уровень fill, но не выше индивидуальной ёмкости.
+        let mut fill = 0.0;
+        let mut remaining = total_bytes as f64;
+        let mut assigned: Vec<f64> = vec![0.0; active.len()];
+        let mut saturated: Vec<bool> = vec![false; active.len()];
+
+        while remaining > 0.0 {
+            let mut free = 0;
+            for s in &saturated {
+                if !*s {
+                    free += 1;
+                }
+            }
+            if free == 0 {
+                break; // все пути насыщены — остаток некуда деть
+            }
+
+            // Следующий уровень воды: минимальная ёмкость среди свободных путей.
+            let mut next_cap = f64::MAX;
+            for i in 0..active.len() {
+                if !saturated[i] && caps[i] < next_cap {
+                    next_cap = caps[i];
+                }
+            }
+            let extra = next_cap - fill;
+            if extra > 0.0 && remaining >= extra * free as f64 {
+                // Вода доходит до следующей «полки»: насыщаются только пути
+                // с ёмкостью, равной этому уровню; остальные продолжают
+                // принимать воду на следующей итерации.
+                fill = next_cap;
+                remaining -= extra * free as f64;
+                for i in 0..active.len() {
+                    if !saturated[i] && caps[i] <= fill + 1e-9 {
+                        assigned[i] = caps[i];
+                        saturated[i] = true;
+                    }
+                }
+            } else {
+                // Воды меньше, чем до следующей полки: разливаем остаток поровну.
+                let per = remaining / free as f64;
+                for i in 0..active.len() {
+                    if !saturated[i] {
+                        assigned[i] = fill + per;
+                    }
+                }
+                remaining = 0.0;
+            }
+        }
+
+        // Конвертируем в целые байты: остаток (округление) отдаём первому пути.
+        let mut out: Vec<(PathId, u64)> = vec![];
+        let mut total_assigned = 0u64;
+        for i in 0..active.len() {
+            let bytes = assigned[i] as u64;
+            out.push((active[i].0, bytes));
+            total_assigned += bytes;
+        }
+        if total_assigned < total_bytes && !out.is_empty() {
+            let extra = total_bytes - total_assigned;
+            let (id, bytes) = &out[0];
+            let new_id = *id;
+            let new_bytes = *bytes + extra;
+            out[0] = (new_id, new_bytes);
+        }
+        out
+    }
+
+    /// Суммарная пропускная способность всех активных путей (байт/с).
+    /// Разбить `total_bps` между активными путями через **optimal transport**
+    /// (min-cost allocation), с откатом на [`Self::water_fill_allocation`],
+    /// если активных путей меньше двух.
+    ///
+    /// Обёртка нужна, чтобы у вызывающего был один вход в распределение рядом с
+    /// water-filling: математика лежит в [`crate::optimal_transport`], и до этого
+    /// её нельзя было достичь из API менеджера путей вообще.
+    pub fn optimal_allocation(&self, total_bps: u64) -> Result<Vec<(PathId, u64)>> {
+        let cfg = crate::optimal_transport::OptimalTransportConfig::default();
+        crate::optimal_transport::optimal_transport_allocate(
+            self,
+            total_bps,
+            cfg.latency_weight,
+            cfg.loss_weight,
+            cfg.cost_weight,
+            cfg.min_paths_for_ot,
+        )
+    }
+
+    pub fn total_capacity(&self) -> f64 {
+        self.active_paths()
+            .into_iter()
+            .map(|(_, p)| {
+                if p.rtt_us > 0 {
+                    1_000_000_000.0 / p.rtt_us as f64
+                } else {
+                    1_000_000_000.0 / 100_000.0
+                }
+            })
+            .fold(0.0, |acc, c| acc + c)
+    }
+
     /// Извлечь Path ID из extensions фрейма
     fn extract_path_id(&self, frame: &Frame) -> Result<PathId> {
         for ext in &frame.extensions {
             if ext.ext_type == ExtType::PathId {
                 if ext.value.is_empty() {
-                    return Err(Error::ProtocolViolation("Empty PathId extension".to_string()));
+                    return Err(Error::ProtocolViolation(
+                        "Empty PathId extension".to_string(),
+                    ));
                 }
                 return Ok(ext.value[0]);
             }
         }
-        Err(Error::ProtocolViolation("Missing PathId extension".to_string()))
+        Err(Error::ProtocolViolation(
+            "Missing PathId extension".to_string(),
+        ))
     }
 }
 
@@ -324,7 +495,7 @@ mod tests {
         assert_eq!(primary, 0);
 
         // Создаём challenge для нового пути
-        let (challenge, path_id) = pm
+        let (_challenge, path_id) = pm
             .create_path_challenge(make_addr(10000), make_addr(10001))
             .unwrap();
         assert!(path_id > 0);
@@ -346,7 +517,7 @@ mod tests {
         let mut pm = PathManager::new(0xABCD, 4);
 
         let challenge = Frame::path_challenge(0, 5, 0xDEADBEEF);
-        let (response, path_id) = pm
+        let (_response, path_id) = pm
             .handle_path_challenge(&challenge, make_addr(20001), make_addr(20000))
             .unwrap();
 
@@ -362,7 +533,9 @@ mod tests {
         pm.record_rtt(0, 50_000); // 50ms RTT
 
         // Добавляем второй путь
-        let (ch, pid) = pm.create_path_challenge(make_addr(10000), make_addr(10001)).unwrap();
+        let (_ch, pid) = pm
+            .create_path_challenge(make_addr(10000), make_addr(10001))
+            .unwrap();
         pm.record_rtt(pid, 10_000); // 10ms RTT — быстрее
 
         // Симулируем ответ
@@ -391,8 +564,79 @@ mod tests {
         let mut pm = PathManager::new(0xABCD, 2);
         pm.register_primary(make_addr(9000), make_addr(9001)); // 0
 
-        pm.create_path_challenge(make_addr(10000), make_addr(10001)).unwrap(); // 1
+        pm.create_path_challenge(make_addr(10000), make_addr(10001))
+            .unwrap(); // 1
         let result = pm.create_path_challenge(make_addr(20000), make_addr(20001)); // должно отказать
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_water_fill_single_path_gets_everything() {
+        let mut pm = PathManager::new(0xABCD, 4);
+        pm.register_primary(make_addr(9000), make_addr(9001));
+        pm.record_rtt(0, 50_000); // 50ms
+        pm.paths.get_mut(&0).unwrap().active = true;
+
+        let alloc = pm.water_fill_allocation(10_000);
+        assert_eq!(alloc.len(), 1);
+        assert_eq!(alloc[0].1, 10_000, "один путь получает весь объём");
+    }
+
+    #[test]
+    fn test_water_fill_proportional_to_inverse_rtt() {
+        let mut pm = PathManager::new(0xABCD, 4);
+        pm.register_primary(make_addr(9000), make_addr(9001));
+        // Путь 0 — 100ms, путь 1 — 10ms (в 10 раз быстрее).
+        pm.record_rtt(0, 100_000);
+        let (_ch, pid) = pm
+            .create_path_challenge(make_addr(10000), make_addr(10001))
+            .unwrap();
+        pm.record_rtt(pid, 10_000);
+        let nonce = pm.paths.get(&pid).unwrap().challenge_nonce.unwrap();
+        let _resp = Frame::path_response(0, pid, nonce);
+        pm.handle_path_response(&_resp).unwrap();
+
+        // Суммарная ёмкость = k/10ms + k/100ms = 100000 + 10000 = 110000 байт/с.
+        // Передаём ровно её — вода должна распределиться пропорционально.
+        let alloc = pm.water_fill_allocation(110_000);
+        let mut slow = 0.0;
+        let mut fast = 0.0;
+        for (id, bytes) in alloc {
+            if id == 0 {
+                slow = bytes as f64;
+            } else {
+                fast = bytes as f64;
+            }
+        }
+        // Достаточный объём: вода прошла нижнюю полку (100ms путь) и
+        // остаток ушёл в быстрый путь — быстрый должен получить больше.
+        assert!(
+            fast > slow * 5.0,
+            "быстрый путь должен получать больше: slow={slow}, fast={fast}"
+        );
+    }
+
+    #[test]
+    fn test_water_fill_no_paths() {
+        let pm = PathManager::new(0xABCD, 4);
+        assert!(pm.water_fill_allocation(1000).is_empty());
+    }
+
+    #[test]
+    fn test_water_fill_sum_preserved() {
+        let mut pm = PathManager::new(0xABCD, 4);
+        pm.register_primary(make_addr(9000), make_addr(9001));
+        pm.record_rtt(0, 50_000);
+        let (_ch, pid) = pm
+            .create_path_challenge(make_addr(10000), make_addr(10001))
+            .unwrap();
+        pm.record_rtt(pid, 20_000);
+        let nonce = pm.paths.get(&pid).unwrap().challenge_nonce.unwrap();
+        let _resp = Frame::path_response(0, pid, nonce);
+        pm.handle_path_response(&_resp).unwrap();
+
+        let alloc = pm.water_fill_allocation(777);
+        let sum = alloc.into_iter().fold(0u64, |acc, (_, b)| acc + b);
+        assert_eq!(sum, 777, "water-filling должен сохранять сумму байт");
     }
 }

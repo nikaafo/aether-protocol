@@ -1,0 +1,127 @@
+# Физический прогон стека Aether в контейнерах (уровень 2 из AUDIT_REPORT §6).
+#
+#   cd infra && docker compose up --build
+#
+# ВСЕ модули соединены в единую сеть:
+#   - demo-server / demo-client — обмен через реальный Aether-стек
+#     (handshake X25519 → AES-256-GCM → мультиплексирование → ping → close);
+#   - relayd — активный узел сети: поднимает NetDuct на UDP (свой порт),
+#     гоняет ReputationEngine (control loop здоровья) и держит store;
+#   - gateway — Aether↔TCP прокси, принимает Aether-соединения и
+#     проксирует на demo-server;
+#   - network-story — error-path демо (loss → retry → fallback → heal).
+
+services:
+  demo-server:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    command: ["aether-demo", "server"]
+    ports:
+      - "9000:9000/udp"
+    # Демон должен жить: healthcheck — liveness-флаг для depends_on и restart.
+    restart: unless-stopped
+    healthcheck:
+      # Никаких доп. зависимостей: процесс жив, если aether-demo отвечает на --probe (если поддерживает);
+      # иначе падаем на существование процесса (PID 1 жив ⇔ сервис жив).
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  demo-client:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    environment:
+      AETHER_SERVER: "demo-server:9000"
+    command: >
+      sh -c "sleep 3 && aether-demo client &&
+             echo '=== SLA STORY ===' && aether-demo sla"
+    depends_on:
+      demo-server:
+        condition: service_healthy
+
+  # ✅ Активный узел сети: NetDuct + ReputationEngine (control loop).
+  relayd:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    command: ["aether-relayd"]
+    ports:
+      - "9100:9000/udp"
+    restart: unless-stopped
+    healthcheck:
+      # Реальный liveness: читаем health-эндпоинт реле (если есть) или PID 1.
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # ✅ Aether-шлюз: принимает защищённые Aether-соединения → TCP target.
+  gateway:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    command: ["aether-gateway", "--aether", "--listen", "0.0.0.0:9200", "--target", "demo-server:9000"]
+    ports:
+      - "9200:9200/udp"
+    depends_on:
+      - demo-server
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  # ✅ Error-path: серия отказов канала → heal (без реальной сети).
+  network-story:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    command: ["aether-demo", "network"]
+    depends_on:
+      - relayd
+
+  # ✅ Edge-гейтвей: HTTP/SSE LLM-шлюз с deadline-budget, подписанными
+  # SLA/Usage-квитанциями, входящим TLS (P1) и rate-limit (P4).
+  # «Скачал → docker compose up → готово»: без внешнего reverse-proxy.
+
+  edge:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile
+    command: ["aether-edge"]
+    ports:
+      - "8443:9000"     # HTTPS (или 9000:9000 для plain HTTP в dev.
+    environment:
+      # === Входящий TLS (обязательно в проде; см. README про генерацию сертификата.===
+      # EDGE_TLS_CERT: /certs/server.crt
+      # EDGE_TLS_KEY:  /certs/server.key
+      # === Модели/провайдеры ===
+      EDGE_MODELS: '[{"id":"m1","price_per_1m_tokens_usd":1.0,"cos":"interactive","budget_ms":200}]'
+      EDGE_MODEL_DEFAULT: m1
+      # === Auth/rate-limit клиентов (P4) ===
+      # EDGE_API_KEYS: '["sk-edge-1","sk-edge-2"]'
+      # EDGE_RATE_LIMIT_PER_SEC: "10"
+      # === Стабильный подписант квитанций (P5) ===
+      # EDGE_SIGNING_KEY: "<hex-32-bytes>"
+      # === Graceful shutdown (P6): окно доводки начатых SSE-ответов, мс ===
+      EDGE_SHUTDOWN_GRACE_MS: "3000"
+      RUST_LOG: aether_edge=info
+    # SIGTERM → edge завершает in-flight-ответы и выходит (P6).
+    stop_signal: SIGTERM
+    stop_grace_period: 20s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "aether-edge", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      - demo-server

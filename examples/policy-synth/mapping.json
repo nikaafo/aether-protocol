@@ -1,0 +1,26 @@
+{
+  "action": {
+    "from": "type",
+    "transform": "map",
+    "values": {
+      "refund": "issue_credit",
+      "store_credit": "issue_store_credit"
+    }
+  },
+  "agent": "agent",
+  "amountCents": "amount",
+  "at": "created_at",
+  "basis": "basis",
+  "effect": {
+    "transform": "constant",
+    "value": "irreversible"
+  },
+  "id": "id",
+  "idempotencyKey": "metadata.idempotency_key",
+  "route.model": "model",
+  "target": "object_id",
+  "workflow": {
+    "transform": "constant",
+    "value": "refunds"
+  }
+}

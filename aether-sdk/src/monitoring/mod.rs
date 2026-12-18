@@ -15,7 +15,10 @@ pub fn register_metrics() {
     describe_counter!("aether_connections_total", "Total connections opened");
     describe_counter!("aether_handshake_success_total", "Successful handshakes");
     describe_counter!("aether_handshake_failure_total", "Failed handshakes");
-    describe_histogram!("aether_handshake_duration_seconds", "Handshake duration in seconds");
+    describe_histogram!(
+        "aether_handshake_duration_seconds",
+        "Handshake duration in seconds"
+    );
 
     describe_counter!("aether_streams_opened_total", "Total streams opened");
     describe_counter!("aether_streams_closed_total", "Total streams closed");
@@ -25,11 +28,37 @@ pub fn register_metrics() {
     describe_counter!("aether_path_migrations_total", "Total path migrations");
     describe_histogram!("aether_path_rtt_microseconds", "Path RTT in microseconds");
 
+    describe_counter!(
+        "aether_realtime_budget_violations_total",
+        "Realtime segments dropped due to latency-budget breach"
+    );
+    describe_counter!(
+        "aether_realtime_total_received_segments",
+        "Total segments received on realtime streams"
+    );
+    describe_counter!(
+        "aether_realtime_stale_segments_total",
+        "Realtime segments expired before in-order emission"
+    );
+    describe_histogram!(
+        "aether_realtime_ttft_seconds",
+        "Time to first token for LLM streaming"
+    );
+    describe_histogram!(
+        "aether_realtime_tpot_seconds",
+        "Time per output token for LLM streaming"
+    );
+    describe_gauge!(
+        "aether_realtime_stale_ratio",
+        "Current budget-violation ratio (0.0..=1.0) on realtime streams"
+    );
+
     describe_counter!("aether_key_rotations_total", "Total key rotations");
     describe_counter!("aether_decrypt_errors_total", "Total decrypt errors");
 }
 
 /// Aether metrics registry
+#[derive(Clone)]
 pub struct AetherMetrics {
     start_time: Instant,
 }
@@ -94,6 +123,39 @@ impl AetherMetrics {
         histogram!("aether_path_rtt_microseconds").record(rtt_us as f64);
     }
 
+    // ==== Realtime / KPI metrics (v0.2 realtime streams) ====
+
+    /// Record a latency-budget violation (segment expired on receive).
+    pub fn budget_violation(&self) {
+        counter!("aether_realtime_budget_violations_total").increment(1);
+    }
+
+    /// Record total received segments on a realtime stream.
+    pub fn segment_received(&self) {
+        counter!("aether_realtime_total_received_segments").increment(1);
+    }
+
+    /// Record stale (expired-before-emission) segments, if counted separately.
+    pub fn stale_segment(&self) {
+        counter!("aether_realtime_stale_segments_total").increment(1);
+    }
+
+    /// Record time-to-first-token (TTFT) in seconds.
+    pub fn ttft(&self, seconds: f64) {
+        histogram!("aether_realtime_ttft_seconds").record(seconds);
+    }
+
+    /// Record time-per-output-token (TPOT) in seconds.
+    pub fn tpot(&self, seconds: f64) {
+        histogram!("aether_realtime_tpot_seconds").record(seconds);
+    }
+
+    /// Set the current stale ratio (0.0..=1.0) as a gauge, e.g. after each
+    /// enforcement pass: `budget_violations / total_received`.
+    pub fn stale_ratio(&self, ratio: f64) {
+        gauge!("aether_realtime_stale_ratio").set(ratio.clamp(0.0, 1.0));
+    }
+
     /// Record key rotation
     pub fn key_rotated(&self) {
         counter!("aether_key_rotations_total").increment(1);
@@ -136,5 +198,33 @@ mod tests {
         m.bytes_received(512);
 
         assert!(m.uptime_secs() < 5);
+    }
+
+    #[test]
+    fn test_realtime_kpi_metrics_record() {
+        let m = AetherMetrics::new();
+
+        // Realtime/KPI-методы (v0.2) не паникуют и не ломают регистрацию.
+        m.budget_violation();
+        m.segment_received();
+        m.stale_segment();
+        m.ttft(0.42);
+        m.tpot(0.022);
+        m.stale_ratio(0.5);
+
+        // Повторный вызов не должен паниковать (metrics переиспользует счётчики).
+        m.budget_violation();
+        m.segment_received();
+        assert!(m.uptime_secs() < 5);
+    }
+
+    #[test]
+    fn test_stale_ratio_clamped() {
+        let m = AetherMetrics::new();
+        // Доля > 1.0 (переполнение) не должна ломать gauge.
+        m.stale_ratio(1.7);
+        m.stale_ratio(-0.2); // отрицательные тоже
+        m.stale_ratio(0.0);
+        m.stale_ratio(1.0);
     }
 }

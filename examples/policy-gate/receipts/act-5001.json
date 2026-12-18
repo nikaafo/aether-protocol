@@ -1,0 +1,56 @@
+{
+  "spec": "aether-action-receipt/0.1",
+  "task_id": 512,
+  "action_id": "act-5001",
+  "actor": {
+    "agent": "refund-agent",
+    "org": "acme"
+  },
+  "intent": {
+    "action": "issue_credit",
+    "target": "order-1201",
+    "amount_cents": 12000,
+    "effect": "irreversible",
+    "basis": [
+      "ticket:TCK-9001",
+      "order:order-1201"
+    ],
+    "idempotency_key": "key-5001"
+  },
+  "policy": {
+    "id": "refunds-limit-v4",
+    "version": "v4",
+    "verdict": "allow",
+    "rule": "within auto-approve limit $300.00"
+  },
+  "journal": [
+    {
+      "agent": 0,
+      "attempt": 1,
+      "status": "Sent",
+      "reason": "decision=Keep, channel loss 0%"
+    },
+    {
+      "agent": 1,
+      "attempt": 1,
+      "status": "Acknowledged",
+      "reason": "received from agent 0"
+    },
+    {
+      "agent": 2,
+      "attempt": 1,
+      "status": "Executed",
+      "reason": "credit issued in Stripe"
+    }
+  ],
+  "issued_at": "2026-11-08T09:12:00Z",
+  "proof": {
+    "alg": "sha256",
+    "hash": "3e9755ace7a7a1aa9771a4546cd18df348666d5e901e79fbdebb4f5a28f8d175"
+  },
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "aether-demo-2026",
+    "value": "9ZZxyGN+IfNFkTcADhTfOe1LLMpk1NECaZNihlm1OBloCDbGjSd1kH3eEx6YiddzPq0rCREomgvIge788+y9BA=="
+  }
+}

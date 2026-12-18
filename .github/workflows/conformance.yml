@@ -1,0 +1,73 @@
+name: Conformance
+
+# The evidence format is a standard only if every implementation agrees on the
+# same vectors. This job is the proof: Rust gates, every other implementation is
+# reported in the matrix (`spec/conformance-v1.md`).
+#
+# Paths are filtered so a change to the product (control plane, billing,
+# frontend) never blocks or slows the format.
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "evidence-core/**"
+      - "spec/**"
+      - "sdk/python/**"
+      - "sdk/typescript/**"
+      - "scripts/conformance/**"
+      - "scripts/release-evidence.sh"
+      - ".github/workflows/conformance.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "evidence-core/**"
+      - "spec/**"
+      - "sdk/python/**"
+      - "sdk/typescript/**"
+      - "scripts/conformance/**"
+      - "scripts/release-evidence.sh"
+      - ".github/workflows/conformance.yml"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  conformance:
+    name: Vectors, negatives, matrix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          channel: "1.97.1"
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format and lint the format crate
+        run: |
+          set -euo pipefail
+          cargo fmt -p evidence-core -- --check
+          cargo clippy -p evidence-core --all-targets -- -D warnings
+
+      - name: Unit and vector tests
+        run: cargo test -p evidence-core
+
+      - name: Conformance matrix
+        run: bash scripts/conformance/run.sh
+
+      - name: Manifest is regenerated and committed
+        run: |
+          set -euo pipefail
+          bash scripts/release-evidence.sh --manifest
+          git diff --exit-code spec/vectors/manifest.json
+
+      - name: Upload the matrix
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-report
+          path: conformance/reports/
+          if-no-files-found: ignore

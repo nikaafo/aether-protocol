@@ -1,0 +1,54 @@
+{
+  "vector": "neg_v1_unknown_member",
+  "profile": "aether-action-receipt/1.0",
+  "description": "An undefined top-level member under the frozen profile, with a valid proof over the clean receipt.",
+  "options": {
+    "require_proof": true
+  },
+  "receipt": {
+    "spec": "aether-action-receipt/1.0",
+    "task_id": 42,
+    "action_id": "act-1042",
+    "actor": {
+      "agent": "refund-agent",
+      "org": "acme"
+    },
+    "intent": {
+      "action": "issue_credit",
+      "target": "order-778",
+      "amount_cents": 42000,
+      "effect": "irreversible",
+      "basis": [
+        "ticket:TCK-4412"
+      ],
+      "idempotency_key": "key-credit-778"
+    },
+    "policy": {
+      "id": "refunds-limit-v3",
+      "version": "v3",
+      "verdict": "allow",
+      "rule": "within auto-approve limit $500.00"
+    },
+    "journal": [
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Executed",
+        "reason": "credit issued"
+      }
+    ],
+    "issued_at": "2026-12-16T09:41:03Z",
+    "proof": {
+      "alg": "sha256",
+      "canon": "evidence-core/1",
+      "hash": "9b5ce36337f662651b88468d26bd7eef724303b3754853411a275f5ad2267379"
+    },
+    "links_extra": "x"
+  },
+  "expect": {
+    "accepted": false,
+    "errors": [
+      "E_MEMBER_UNKNOWN"
+    ]
+  }
+}

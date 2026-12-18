@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aether-protocol.dev/spec/schema/usage-receipt-0.1.json",
+  "title": "Aether Usage Receipt v0.1",
+  "description": "Closed schema. Signed fact of LLM consumption: tokens, prices, money. All money is integer cents.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "spec",
+    "receipt_id",
+    "tenant",
+    "request_id",
+    "model",
+    "provider",
+    "tokens",
+    "prices",
+    "computed_cents",
+    "source",
+    "issued_at"
+  ],
+  "properties": {
+    "spec": { "const": "aether-usage-receipt/0.1" },
+    "receipt_id": { "type": "string", "minLength": 1 },
+    "tenant": { "type": "string", "minLength": 1 },
+    "request_id": { "type": "string", "minLength": 1 },
+    "model": { "type": "string", "minLength": 1 },
+    "provider": { "type": "string", "minLength": 1 },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "output"],
+      "properties": {
+        "input": { "type": "integer", "minimum": 0 },
+        "output": { "type": "integer", "minimum": 0 },
+        "cached_input": { "type": "integer", "minimum": 0 },
+        "reasoning": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "prices": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["in_1m_cents", "out_1m_cents", "version", "effective_from"],
+      "properties": {
+        "in_1m_cents": { "type": "integer", "minimum": 0 },
+        "out_1m_cents": { "type": "integer", "minimum": 0 },
+        "cached_1m_cents": { "type": "integer", "minimum": 0 },
+        "version": { "type": "string", "minLength": 1 },
+        "effective_from": { "type": "string", "minLength": 1 }
+      }
+    },
+    "computed_cents": { "type": "integer", "minimum": 0 },
+    "source": { "enum": ["gateway_metered", "provider_invoice", "self_reported"] },
+    "invoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "cents", "variance_cents"],
+      "properties": {
+        "ref": { "type": "string", "minLength": 1 },
+        "cents": { "type": "integer", "minimum": 0 },
+        "variance_cents": { "type": "integer" }
+      }
+    },
+    "legacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canon", "sha256"],
+      "properties": {
+        "canon": { "const": "UsageV0.1" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "issued_at": { "type": "string", "minLength": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "source": { "const": "provider_invoice" } }, "required": ["source"] },
+      "then": { "required": ["invoice"] }
+    },
+    {
+      "if": {
+        "properties": { "source": { "enum": ["gateway_metered", "self_reported"] } },
+        "required": ["source"]
+      },
+      "then": { "not": { "required": ["invoice"] } }
+    }
+  ]
+}

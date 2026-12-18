@@ -1,0 +1,69 @@
+{
+  "description": "v0.2 escalated action with human approval ext",
+  "receipt": {
+    "spec": "aether-action-receipt/0.2",
+    "task_id": 43,
+    "action_id": "act-2043",
+    "actor": {
+      "agent": "refund-agent",
+      "org": "acme"
+    },
+    "intent": {
+      "action": "issue_credit",
+      "target": "order-901",
+      "amount_cents": 120000,
+      "effect": "irreversible",
+      "basis": [
+        "ticket:TCK-4488"
+      ],
+      "idempotency_key": "key-credit-901"
+    },
+    "policy": {
+      "id": "refunds-limit-v3",
+      "version": "v3",
+      "verdict": "escalate",
+      "rule": "amount $1200.00 is above the auto-approve limit $500.00"
+    },
+    "journal": [
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Escalated",
+        "reason": "above auto-approve limit"
+      },
+      {
+        "agent": 2,
+        "attempt": 1,
+        "status": "Executed",
+        "reason": "approved and executed"
+      }
+    ],
+    "issued_at": "2026-11-16T10:02:00Z",
+    "human_decision": {
+      "by": "ops@acme.com",
+      "at": "2026-11-16T10:01:00Z",
+      "decision": "approved"
+    },
+    "ext": {
+      "execution": {
+        "attempts": 1,
+        "idempotency_key": "key-credit-901",
+        "key_burned_at": "2026-11-16T10:02:00Z",
+        "duplicate_attempts_blocked": 0
+      },
+      "duplicates": {
+        "blocked": 0,
+        "original_action_id": null
+      },
+      "approval": {
+        "required": true,
+        "by": "ops@acme.com",
+        "at": "2026-11-16T10:01:00Z",
+        "decision": "approve",
+        "reason": "verified ticket and order"
+      }
+    }
+  },
+  "canonical": "{\"action_id\":\"act-2043\",\"actor\":{\"agent\":\"refund-agent\",\"org\":\"acme\"},\"ext\":{\"approval\":{\"at\":\"2026-11-16T10:01:00Z\",\"by\":\"ops@acme.com\",\"decision\":\"approve\",\"reason\":\"verified ticket and order\",\"required\":true},\"duplicates\":{\"blocked\":0,\"original_action_id\":null},\"execution\":{\"attempts\":1,\"duplicate_attempts_blocked\":0,\"idempotency_key\":\"key-credit-901\",\"key_burned_at\":\"2026-11-16T10:02:00Z\"}},\"human_decision\":{\"at\":\"2026-11-16T10:01:00Z\",\"by\":\"ops@acme.com\",\"decision\":\"approved\"},\"intent\":{\"action\":\"issue_credit\",\"amount_cents\":120000,\"basis\":[\"ticket:TCK-4488\"],\"effect\":\"irreversible\",\"idempotency_key\":\"key-credit-901\",\"target\":\"order-901\"},\"journal\":[{\"agent\":0,\"attempt\":1,\"reason\":\"above auto-approve limit\",\"status\":\"Escalated\"},{\"agent\":2,\"attempt\":1,\"reason\":\"approved and executed\",\"status\":\"Executed\"}],\"policy\":{\"id\":\"refunds-limit-v3\",\"rule\":\"amount $1200.00 is above the auto-approve limit $500.00\",\"verdict\":\"escalate\",\"version\":\"v3\"},\"spec\":\"aether-action-receipt/0.2\",\"task_id\":43}",
+  "sha256": "1e75314e842b8f5bb5058a844d3a4ee625a59726b1ca40227b0754201e66e6b6"
+}

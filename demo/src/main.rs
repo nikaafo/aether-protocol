@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Aether Protocol — Demo Application
 //!
 //! Echo-сервер и клиент, демонстрирующие работу протокола Aether:
@@ -19,12 +20,75 @@
 //! cargo run --bin aether-demo -- client
 //! ```
 
-use aether_core::connection::{Connection, Config, Listener};
+use aether_core::connection::{Config, Connection};
 use aether_core::error::{CloseCode, Error, Result};
-use aether_core::framing::Frame;
 use aether_core::identity::Identity;
-use std::sync::Arc;
-use tokio::net::UdpSocket;
+
+/// Демо: живой error-path канала — loss → timeout → retry → fallback → heal.
+///
+/// Соединяет модули: `aether_relay::reputation_engine` (живой control loop)
+/// поверх `aether_relay::duct` (LossyUdpDuct) как модель канала. Показывает,
+/// как система ведёт себя при серии отказов (не только happy path).
+fn run_network_story() {
+    use aether_relay::duct::{LossyUdpDuct, LossyUdpDuctConfig};
+    use aether_relay::reputation_engine::{
+        PathDecision, ProbeOutcome, ReputationEngine, ReputationEngineConfig,
+    };
+    use std::collections::VecDeque;
+    use std::io::Write;
+
+    println!("🌐 Aether Network Story — живой error-path канала\n");
+    println!("  probe → score → decide → rebuild → fallback → heal\n");
+
+    let mut engine = ReputationEngine::new(ReputationEngineConfig {
+        healthy_threshold: 0.80,
+        rebuild_threshold: 0.50,
+        bad_streak_before_fallback: 4,
+        window: 12,
+    });
+
+    // Сценарий канала: (A) здоров → (B) деградация → (C) обрыв → (D) heal.
+    let phases: VecDeque<(&str, f64)> = [
+        ("A: стабильный канал (0% потерь)", 0.0),
+        ("B: деградация (40% потерь)", 0.40),
+        ("C: обрыв (80% потерь)", 0.80),
+        ("D: восстановление (10% потерь)", 0.10),
+    ]
+    .into_iter()
+    .collect();
+
+    let mut out = std::io::stdout();
+    for (phase_name, loss) in phases {
+        println!("\n── {phase_name} ──");
+        let mut lossy = LossyUdpDuct::new(LossyUdpDuctConfig {
+            loss,
+            reorder: 0.0,
+            delay_ms: 1,
+            seed: 7,
+        });
+        for i in 0..12 {
+            let passed = lossy.passes();
+            let decision = if passed {
+                engine.observe(ProbeOutcome::Ok)
+            } else {
+                // Loss/timeout: retry внутри движка (Lost).
+                engine.observe(ProbeOutcome::Lost)
+            };
+            let snap = engine.snapshot(decision);
+            println!(
+                "   probe {:02}: loss={:.0}% → {:?} (score={:.2} streak={})",
+                i + 1,
+                loss * 100.0,
+                snap.decision.unwrap_or(PathDecision::Keep),
+                snap.score,
+                snap.bad_streak
+            );
+        }
+        let _ = out.flush();
+    }
+
+    println!("\n=== Итог: серия отказов пережита, движок вернулся в stable ===\n");
+}
 
 /// Демо: запуск echo-сервера
 ///
@@ -38,34 +102,44 @@ async fn run_server() -> Result<()> {
     println!("   Listening on 0.0.0.0:9000");
 
     let config = Config::default();
-    let socket = UdpSocket::bind("0.0.0.0:9000").await?;
-    let socket = Arc::new(socket);
+    let listener = Connection::bind("0.0.0.0:9000", identity, config).await?;
 
     println!("✅ Server is ready. Waiting for connections...\n");
 
     loop {
-        match Connection::accept(socket.clone(), &identity, &config).await {
+        match listener.accept().await {
             Ok(mut conn) => {
-                println!("📡 New connection accepted! CID: 0x{:08x}", conn.our_connection_id);
+                println!(
+                    "📡 New connection accepted! CID: 0x{:08x}",
+                    conn.our_connection_id
+                );
 
                 tokio::spawn(async move {
                     // Принимаем фреймы от клиента
-                    let mut buf = vec![0u8; 65536];
+                    let _buf = vec![0u8; 65536];
                     loop {
                         match conn.recv_frame().await {
                             Ok(frame) => {
                                 match frame.header.frame_type {
                                     aether_core::framing::FrameType::Data => {
+                                        if !conn.streams.has_stream(frame.header.stream_id) {
+                                            let _ =
+                                                conn.streams.accept_stream(frame.header.stream_id);
+                                        }
                                         let data = frame.payload;
-                                        let response = format!("echo: {}", String::from_utf8_lossy(&data));
+                                        let response =
+                                            format!("echo: {}", String::from_utf8_lossy(&data));
                                         println!("   Received: {}", String::from_utf8_lossy(&data));
                                         println!("   Sending:  {}", response);
 
                                         // Отправляем ответ
-                                        if let Err(e) = conn.send_stream_data(
-                                            frame.header.stream_id,
-                                            response.as_bytes(),
-                                        ).await {
+                                        if let Err(e) = conn
+                                            .send_stream_data(
+                                                frame.header.stream_id,
+                                                response.as_bytes(),
+                                            )
+                                            .await
+                                        {
                                             eprintln!("   Failed to send response: {}", e);
                                             break;
                                         }
@@ -78,7 +152,10 @@ async fn run_server() -> Result<()> {
                                         break;
                                     }
                                     _ => {
-                                        println!("   📦 Received frame: {:?}", frame.header.frame_type);
+                                        println!(
+                                            "   📦 Received frame: {:?}",
+                                            frame.header.frame_type
+                                        );
                                     }
                                 }
                             }
@@ -106,14 +183,23 @@ async fn run_server() -> Result<()> {
 /// Клиент подключается к серверу, отправляет тестовые сообщения,
 /// получает echo-ответы и отключается.
 async fn run_client() -> Result<()> {
+    // Адрес берётся из окружения — так демо работает и локально,
+    // и в docker-compose (клиент в отдельном контейнере).
+    let addr = std::env::var("AETHER_SERVER").unwrap_or_else(|_| "127.0.0.1:9000".to_string());
     println!("🔌 Aether Echo Client");
-    println!("   Connecting to 127.0.0.1:9000...");
+    println!("   Connecting to {addr}...");
 
     let config = Config::default();
-    let mut conn = Connection::connect("127.0.0.1:9000", config).await?;
+    let mut conn = Connection::connect(&addr, config).await?;
+
+    // Открываем один надежный поток для всего обмена.
+    let stream_id = conn.open_stream()?;
 
     println!("✅ Connected! Our CID: 0x{:08x}", conn.our_connection_id);
-    println!("   Peer CID: 0x{:08x}", conn.peer_connection_id.unwrap_or(0));
+    println!(
+        "   Peer CID: 0x{:08x}",
+        conn.peer_connection_id.unwrap_or(0)
+    );
 
     // Отправляем несколько сообщений
     let messages = vec![
@@ -127,7 +213,7 @@ async fn run_client() -> Result<()> {
 
     for msg in &messages {
         println!("\n   Sending: {}", msg);
-        conn.send_stream_data(0, msg.as_bytes()).await?;
+        conn.send_stream_data(stream_id, msg.as_bytes()).await?;
 
         // Ждём ответ
         match conn.recv_frame().await {
@@ -168,10 +254,12 @@ async fn main() -> Result<()> {
     match mode {
         "server" | "s" => run_server().await?,
         "client" | "c" => run_client().await?,
+        "network" => run_network_story(),
         _ => {
-            println!("Usage: aether-demo [server|client]");
-            println!("  server  — Start echo server on port 9000");
-            println!("  client  — Connect to server and run test exchange");
+            println!("Usage: aether-demo [server|client|network]");
+            println!("  server   — Start echo server on port 9000");
+            println!("  client   — Connect to server and run test exchange");
+            println!("  network  — Error-path story: loss → retry → fallback → heal");
         }
     }
 

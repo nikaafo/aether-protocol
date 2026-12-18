@@ -1,0 +1,26 @@
+{
+  "description": "counterparty accepted a dispute packet after verifying it in the browser",
+  "receipt": {
+    "spec": "aether-verification-receipt/0.1",
+    "receipt_id": "vr-demo-0001",
+    "packet": {
+      "profile": "dd-dispute-packet/1.1",
+      "digest": "6c9c9907d6fdcefd156e9b06926a9d3167fb7a49fff2afd098c0ea01af467926",
+      "issuer_key_id": "deductiondesk-2026"
+    },
+    "verifier": {
+      "counterparty_id": "retailer-acme",
+      "channel": "web",
+      "fingerprint_sha256": "2b1c0f7d9a4e6b8c0d2f4a6b8c0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e"
+    },
+    "result": {
+      "digest_ok": true,
+      "signature_ok": true,
+      "rule_checked": true,
+      "verdict": "valid"
+    },
+    "verified_at": "2026-11-25T13:04:00Z"
+  },
+  "canonical": "{\"packet\":{\"digest\":\"6c9c9907d6fdcefd156e9b06926a9d3167fb7a49fff2afd098c0ea01af467926\",\"issuer_key_id\":\"deductiondesk-2026\",\"profile\":\"dd-dispute-packet/1.1\"},\"receipt_id\":\"vr-demo-0001\",\"result\":{\"digest_ok\":true,\"rule_checked\":true,\"signature_ok\":true,\"verdict\":\"valid\"},\"spec\":\"aether-verification-receipt/0.1\",\"verified_at\":\"2026-11-25T13:04:00Z\",\"verifier\":{\"channel\":\"web\",\"counterparty_id\":\"retailer-acme\",\"fingerprint_sha256\":\"2b1c0f7d9a4e6b8c0d2f4a6b8c0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e\"}}",
+  "sha256": "825ba47f71df09e3b416f5e220807a356bd86fe697743ff06aa8f3209fb0f867"
+}

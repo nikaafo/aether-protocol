@@ -1,0 +1,38 @@
+{
+  "description": "usage receipt reconciled against a provider invoice: computed 5 cents, invoiced 6, variance -1",
+  "receipt": {
+    "spec": "aether-usage-receipt/0.1",
+    "receipt_id": "ur-01J8Y6M4RT",
+    "tenant": "org_acme",
+    "request_id": "req-9c02be",
+    "model": "gpt-5o-mini",
+    "provider": "openai",
+    "tokens": {
+      "input": 184000,
+      "output": 32000,
+      "cached_input": 0,
+      "reasoning": 0
+    },
+    "prices": {
+      "in_1m_cents": 15,
+      "out_1m_cents": 60,
+      "cached_1m_cents": 1,
+      "version": "openai-2026-11-01",
+      "effective_from": "2026-11-01"
+    },
+    "computed_cents": 5,
+    "source": "provider_invoice",
+    "invoice": {
+      "ref": "sha256:fb5db87af3e7e02e2b00ec09b7531fddfe82215563248b02ab5df5dfe0f94771",
+      "cents": 6,
+      "variance_cents": -1
+    },
+    "legacy": {
+      "canon": "UsageV0.1",
+      "sha256": "05666c9fdb4404d2df8c8fe5066d1779659cd1e6a1a29b06e4689226547d88f2"
+    },
+    "issued_at": "2026-11-25T11:15:00Z"
+  },
+  "canonical": "{\"computed_cents\":5,\"invoice\":{\"cents\":6,\"ref\":\"sha256:fb5db87af3e7e02e2b00ec09b7531fddfe82215563248b02ab5df5dfe0f94771\",\"variance_cents\":-1},\"issued_at\":\"2026-11-25T11:15:00Z\",\"legacy\":{\"canon\":\"UsageV0.1\",\"sha256\":\"05666c9fdb4404d2df8c8fe5066d1779659cd1e6a1a29b06e4689226547d88f2\"},\"model\":\"gpt-5o-mini\",\"prices\":{\"cached_1m_cents\":1,\"effective_from\":\"2026-11-01\",\"in_1m_cents\":15,\"out_1m_cents\":60,\"version\":\"openai-2026-11-01\"},\"provider\":\"openai\",\"receipt_id\":\"ur-01J8Y6M4RT\",\"request_id\":\"req-9c02be\",\"source\":\"provider_invoice\",\"spec\":\"aether-usage-receipt/0.1\",\"tenant\":\"org_acme\",\"tokens\":{\"cached_input\":0,\"input\":184000,\"output\":32000,\"reasoning\":0}}",
+  "sha256": "6c9c9907d6fdcefd156e9b06926a9d3167fb7a49fff2afd098c0ea01af467926"
+}

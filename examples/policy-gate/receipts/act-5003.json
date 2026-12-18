@@ -1,0 +1,50 @@
+{
+  "spec": "aether-action-receipt/0.1",
+  "task_id": 512,
+  "action_id": "act-5003",
+  "actor": {
+    "agent": "refund-agent",
+    "org": "acme"
+  },
+  "intent": {
+    "action": "issue_credit",
+    "target": "order-1203",
+    "amount_cents": 160000,
+    "effect": "irreversible",
+    "basis": [
+      "ticket:TCK-9001",
+      "order:order-1203"
+    ],
+    "idempotency_key": "key-5003"
+  },
+  "policy": {
+    "id": "refunds-limit-v4",
+    "version": "v4",
+    "verdict": "deny",
+    "rule": "amount $1600.00 exceeds hard cap $1500.00"
+  },
+  "journal": [
+    {
+      "agent": 0,
+      "attempt": 1,
+      "status": "Sent",
+      "reason": "decision=Keep, channel loss 0%"
+    },
+    {
+      "agent": 0,
+      "attempt": 1,
+      "status": "Denied",
+      "reason": "hard cap: irreversible credit blocked before impact"
+    }
+  ],
+  "issued_at": "2026-11-08T11:03:00Z",
+  "proof": {
+    "alg": "sha256",
+    "hash": "76154d904587333d9beed31688e65b503767f961b10e8ac091be9b57b708ca70"
+  },
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "aether-demo-2026",
+    "value": "SOPC5yOItRBZNITgO90tpHgyCi2MJQCTEWQf1jLQSMFGvrimTtG13kx2WiouOKT9ebjyBbbHQwKH/SJ9DTJuCg=="
+  }
+}

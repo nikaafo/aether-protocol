@@ -209,8 +209,7 @@ mod tests {
         let message = b"Aether handshake transcript";
         let signature = id.sign(message);
 
-        let result =
-            Identity::verify(&id.public_key_bytes(), message, &signature);
+        let result = Identity::verify(&id.public_key_bytes(), message, &signature);
         assert!(result.is_ok());
     }
 
@@ -218,11 +217,7 @@ mod tests {
     fn test_verify_wrong_message() {
         let id = Identity::generate();
         let signature = id.sign(b"original message");
-        let result = Identity::verify(
-            &id.public_key_bytes(),
-            b"tampered message",
-            &signature,
-        );
+        let result = Identity::verify(&id.public_key_bytes(), b"tampered message", &signature);
         assert!(result.is_err());
     }
 

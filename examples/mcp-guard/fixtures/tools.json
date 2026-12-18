@@ -1,0 +1,49 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "tools": [
+      {
+        "name": "issue_credit",
+        "description": "Issue a refund or goodwill credit against an order",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "order_id": { "type": "string", "description": "The order to credit" },
+            "amount_cents": { "type": "integer", "description": "Minor units" },
+            "idempotency_key": { "type": "string" },
+            "basis": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["order_id", "amount_cents", "idempotency_key"],
+          "x-authzen-mapping": {
+            "evaluation": {
+              "subject": { "type": "identity", "id": "$token.sub" },
+              "context": {
+                "agent": "$token.?client_id",
+                "aether": { "workflow": "Refunds & credits", "record": true }
+              },
+              "action": {
+                "name": "issue_credit",
+                "properties": {
+                  "amount_cents": "$params.arguments.amount_cents",
+                  "effect": "irreversible",
+                  "idempotency_key": "$params.arguments.idempotency_key",
+                  "basis": "$params.arguments.basis"
+                }
+              },
+              "resource": { "type": "order", "id": "$params.arguments.order_id" }
+            }
+          }
+        }
+      },
+      {
+        "name": "get_weather",
+        "description": "No declared mapping: the default tools/call mapping applies",
+        "inputSchema": {
+          "type": "object",
+          "properties": { "zip": { "type": "string" } }
+        }
+      }
+    ]
+  }
+}

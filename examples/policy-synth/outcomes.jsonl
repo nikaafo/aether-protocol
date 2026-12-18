@@ -1,0 +1,7 @@
+{"amountRecoveredCents": 42000, "idempotencyKey": "key-1057", "note": "customer complained after the credit landed", "outcome": "reversed"}
+{"amountRecoveredCents": 52000, "idempotencyKey": "key-1092", "note": "order was already refunded by another agent", "outcome": "reversed"}
+{"amountRecoveredCents": 60000, "idempotencyKey": "key-1133", "note": "goodwill credit issued twice to the same customer", "outcome": "reversed"}
+{"amountRecoveredCents": 120000, "idempotencyKey": "key-1188", "note": "chargeback; the credit was not reversed in time", "outcome": "reversed"}
+{"amountRecoveredCents": 210000, "idempotencyKey": "key-1251", "note": "wrong order credited, manual reversal", "outcome": "reversed"}
+{"amountRecoveredCents": 250000, "idempotencyKey": "key-1304", "note": "duplicate of a large credit, reversed by finance", "outcome": "reversed"}
+{"amountRecoveredCents": 2400, "idempotencyKey": "key-1080", "note": "second execution of the same key", "outcome": "duplicate"}

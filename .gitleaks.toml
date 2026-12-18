@@ -1,0 +1,47 @@
+# Secret scanning (gitleaks) — config for CI and the local pre-commit hook.
+#
+# One rule: the repository must not contain production secrets. Anything that looks
+# like a key and is not demo data fails the build.
+#
+# `private-key` outside the allowlist is an incident: any new .pem/.key in git fails the build.
+# (The `aether-edge/tests/fixtures/server.key` test key was removed: the certificate for the TLS
+# e2e test is generated in a temp directory via `rcgen`.)
+# The only documented exception is the OIDC fixtures directory in the allowlist below:
+# a self-signed mock-IdP key that exists only for tests.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Demo data, public test vectors and example commands in the documentation"
+paths = [
+  # Demo cabinet: idempotencyKey values like "key-claim-7712" are not secrets.
+  '''frontend/src/lib/cabinet-data\.ts''',
+  # Public protocol test vectors (keys from the spec, not production keys).
+  '''spec/vectors/.*''',
+  # Next.js build artifacts.
+  '''frontend/\.next/.*''',
+  # Example requests that use the YOUR_API_KEY placeholder.
+  '''docs/ONBOARDING\.md''',
+  # policy-gate/policy-bundle examples: they document a DEMO key whose seed comes from the
+  # public phrase `aether-demo-signing-key-v1`. There is no secret here — otherwise CI could not
+  # run the example at all.
+  '''examples/policy-gate/README\.md''',
+  '''examples/policy-bundle/README\.md''',
+  # OIDC verifier test fixtures: a self-signed mock-IdP RSA key plus the tokens signed with it
+  # (RS256/ES256, expired, and a foreign key). The key exists only for
+  # `cargo test -p aether-control --test oidc --test oidc_login`; it is never deployed, and its
+  # public half sits next to it in `jwks.json`. Anything outside this directory still fails the scan.
+  '''aether-control/tests/fixtures/oidc/.*''',
+]
+regexes = [
+  # CI-only key that the workflow uses to check the 401/200 pair on aether-control.
+  # It is a placeholder that lives inside the job and never leaves it.
+  '''sk-control-ci-0123456789''',
+  # Demo key: a public placeholder (the same value appears in auth.rs, the compose file and the
+  # docs). Not a secret — otherwise the quickstart could not be verified.
+  '''sk-local-demo-key-0001''',
+  # Test idempotency tokens: the field is called `idempotency_key`, so generic-api-key sees a
+  # "key" next to a value. Not a secret — values of the form `idem-*` exist only in fixtures and tests.
+  '''idem-[a-z0-9-]{3,}''',
+]

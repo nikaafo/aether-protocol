@@ -20,8 +20,6 @@
 use crate::error::{Error, Result};
 use crate::framing::Frame;
 use std::collections::HashMap;
-use std::sync::Arc;
-use tokio::sync::Mutex;
 
 /// Stream ID (18 бит, 0–262143)
 pub type StreamId = u32;
@@ -132,6 +130,8 @@ pub struct Stream {
     pub flow_control: FlowControl,
     /// Буфер полученных данных (храним фрагменты по offset'ам)
     receive_buffer: Vec<(u32, Vec<u8>)>,
+    /// Следующий ожидаемый offset чтения (курсор сборки непрерывного потока)
+    next_read_offset: u32,
     /// Клиентский поток (чётный ID)?
     pub is_client: bool,
 }
@@ -144,6 +144,7 @@ impl Stream {
             state: StreamState::Open,
             flow_control: FlowControl::new(max_stream_window),
             receive_buffer: Vec::new(),
+            next_read_offset: 0,
             is_client,
         }
     }
@@ -177,7 +178,10 @@ impl Stream {
         if !self.flow_control.can_send(data.len()) {
             return Err(Error::FlowControl(format!(
                 "Stream {} flow control limit reached: sent={}, max={}, trying to send {}",
-                self.id, self.flow_control.sent_offset, self.flow_control.max_offset, data.len()
+                self.id,
+                self.flow_control.sent_offset,
+                self.flow_control.max_offset,
+                data.len()
             )));
         }
         let offset = self.flow_control.reserve_send(data.len());
@@ -200,38 +204,60 @@ impl Stream {
         // Сортируем по offset
         self.receive_buffer.sort_by_key(|(offset, _)| *offset);
 
-        // Проверяем что первый фрагмент начинается с 0
-        if self.receive_buffer[0].0 != 0 {
-            // Есть дыра — ждём недостающие данные
+        // Дыра: первый фрагмент не начинается со следующего ожидаемого offset.
+        // Курсор next_read_offset — сквозной (после потребления фрагмента он
+        // сдвигается), поэтому данные, пришедшие позже с ненулевого offset,
+        // корректно собираются, а не считаются «дырой с самого начала».
+        if self.receive_buffer[0].0 != self.next_read_offset {
             return Ok(Vec::new());
         }
 
         // Собираем непрерывные фрагменты
         let mut result = Vec::with_capacity(max_len);
-        let mut expected_offset = 0u32;
+        let mut expected_offset = self.next_read_offset;
         let mut consumed = 0usize;
 
-        for (offset, data) in &self.receive_buffer {
-            if *offset != expected_offset {
-                break; // Дыра в данных
+        while consumed < self.receive_buffer.len() {
+            let (off, data) = &self.receive_buffer[consumed];
+            if *off != expected_offset {
+                break; // Дыра в данных — дальше не собираем
             }
-            result.extend_from_slice(data);
-            expected_offset += data.len() as u32;
+            // Не выходить за лимит max_len: излишек остаётся в буфере.
+            let take = data.len().min(max_len - result.len());
+            result.extend_from_slice(&data[..take]);
+            expected_offset += take as u32;
+            if take < data.len() {
+                // Фрагмент обрезан лимитом — сохраняем хвост с новым offset.
+                self.receive_buffer[consumed] = (off + take as u32, data[take..].to_vec());
+                break;
+            }
             consumed += 1;
             if result.len() >= max_len {
                 break;
             }
         }
 
-        // Удаляем потреблённые фрагменты
-        self.receive_buffer.drain(0..consumed);
+        self.next_read_offset = expected_offset;
+        // Удаляем полностью потреблённые фрагменты
+        if consumed > 0 {
+            self.receive_buffer.drain(0..consumed);
+        }
 
         Ok(result)
     }
 
-    /// Добавить полученные данные в буфер
+    /// Добавить полученные данные в буфер (с дедупликацией при ретрансмиссиях).
     pub fn receive_data(&mut self, offset: u32, data: Vec<u8>) {
         let len = data.len() as u32;
+        // Дедупликация: ретранслированный фрейм может прийти повторно.
+        // Пропускаем фрагмент, чей диапазон уже покрыт существующим.
+        let duplicate = self.receive_buffer.iter().any(|(o, d)| {
+            let d_len = d.len() as u32;
+            offset >= *o && offset + len <= *o + d_len
+        });
+        if duplicate {
+            return;
+        }
         self.receive_buffer.push((offset, data));
         self.flow_control.received(offset, len);
     }
@@ -242,6 +268,8 @@ impl Stream {
 pub struct StreamManager {
     /// Активные потоки (ключ — Stream ID)
     streams: HashMap<StreamId, Stream>,
+    /// Realtime-потоки v0.2 (partial-order, deadline-based).
+    realtime_streams: HashMap<StreamId, crate::realtime::RealtimeStream>,
     /// Следующий Stream ID для открытия (чётный для клиента)
     next_client_stream_id: StreamId,
     /// Следующий Stream ID для открытия (нечётный для сервера)
@@ -260,9 +288,15 @@ pub struct StreamManager {
 
 impl StreamManager {
     /// Создать новый StreamManager
-    pub fn new(is_client: bool, max_streams: u32, initial_stream_window: u64, connection_flow_window: u64) -> Self {
+    pub fn new(
+        is_client: bool,
+        max_streams: u32,
+        initial_stream_window: u64,
+        connection_flow_window: u64,
+    ) -> Self {
         Self {
             streams: HashMap::new(),
+            realtime_streams: HashMap::new(),
             next_client_stream_id: if is_client { 2 } else { 0 },
             next_server_stream_id: if is_client { 0 } else { 1 },
             max_streams,
@@ -310,7 +344,7 @@ impl StreamManager {
                 stream_id
             )));
         }
-        let is_client = stream_id % 2 == 0;
+        let is_client = stream_id.is_multiple_of(2);
         let stream = Stream::new(stream_id, is_client, self.initial_stream_window);
         self.streams.insert(stream_id, stream);
         Ok(())
@@ -318,16 +352,16 @@ impl StreamManager {
 
     /// Получить ссылку на поток
     pub fn get_stream(&self, stream_id: StreamId) -> Result<&Stream> {
-        self.streams.get(&stream_id).ok_or_else(|| {
-            Error::StreamClosed(stream_id, "Stream not found".to_string())
-        })
+        self.streams
+            .get(&stream_id)
+            .ok_or_else(|| Error::StreamClosed(stream_id, "Stream not found".to_string()))
     }
 
     /// Получить мутабельную ссылку на поток
     pub fn get_stream_mut(&mut self, stream_id: StreamId) -> Result<&mut Stream> {
-        self.streams.get_mut(&stream_id).ok_or_else(|| {
-            Error::StreamClosed(stream_id, "Stream not found".to_string())
-        })
+        self.streams
+            .get_mut(&stream_id)
+            .ok_or_else(|| Error::StreamClosed(stream_id, "Stream not found".to_string()))
     }
 
     /// Закрыть поток
@@ -391,43 +425,180 @@ impl StreamManager {
             .map(|(id, _)| *id)
             .collect()
     }
+
+    // ─── Realtime Streams (v0.2) ────────────────────────────────────────
+
+    /// Открыть realtime-поток локально (отправитель): резервирует Stream ID
+    /// как обычный поток, чтобы данные внутри соединения мультиплексировались
+    /// тем же механизмом, но с partial-order семантикой.
+    pub fn open_realtime(
+        &mut self,
+        spec: crate::realtime::RealtimeStreamSpec,
+        priority: crate::realtime::Priority,
+    ) -> Result<StreamId> {
+        if self.streams.len() + self.realtime_streams.len() >= self.max_streams as usize {
+            return Err(Error::FlowControl(format!(
+                "Maximum streams reached: {}",
+                self.max_streams
+            )));
+        }
+        let stream_id = if self.is_client {
+            let id = self.next_client_stream_id;
+            self.next_client_stream_id += 2;
+            id
+        } else {
+            let id = self.next_server_stream_id;
+            self.next_server_stream_id += 2;
+            id
+        };
+        if stream_id > MAX_STREAM_ID {
+            return Err(Error::FlowControl("Stream ID exhausted".to_string()));
+        }
+        let rt = crate::realtime::RealtimeStream::open(stream_id, spec, priority);
+        self.realtime_streams.insert(stream_id, rt);
+        Ok(stream_id)
+    }
+
+    /// Принять входящий realtime-поток (получатель, по StreamRealtimeOpen).
+    pub fn accept_realtime(
+        &mut self,
+        stream_id: StreamId,
+        spec: crate::realtime::RealtimeStreamSpec,
+        priority: crate::realtime::Priority,
+    ) -> Result<()> {
+        if self.realtime_streams.contains_key(&stream_id) {
+            return Err(Error::ProtocolViolation(format!(
+                "Realtime stream {} already exists",
+                stream_id
+            )));
+        }
+        self.realtime_streams.insert(
+            stream_id,
+            crate::realtime::RealtimeStream::open(stream_id, spec, priority),
+        );
+        Ok(())
+    }
+
+    /// Получить мутабельную ссылку на realtime-поток.
+    pub fn get_realtime_mut(
+        &mut self,
+        stream_id: StreamId,
+    ) -> Result<&mut crate::realtime::RealtimeStream> {
+        self.realtime_streams
+            .get_mut(&stream_id)
+            .ok_or_else(|| Error::StreamClosed(stream_id, "Realtime stream not found".to_string()))
+    }
+
+    /// Получить ссылку на realtime-поток.
+    pub fn get_realtime(&self, stream_id: StreamId) -> Result<&crate::realtime::RealtimeStream> {
+        self.realtime_streams
+            .get(&stream_id)
+            .ok_or_else(|| Error::StreamClosed(stream_id, "Realtime stream not found".to_string()))
+    }
+
+    /// Отменить realtime-поток (получатель, по StreamCancel).
+    pub fn cancel_realtime(&mut self, stream_id: StreamId) -> bool {
+        if let Some(rt) = self.realtime_streams.get_mut(&stream_id) {
+            rt.active = false;
+            rt.cancel(rt.spec.cancel_token);
+            self.realtime_streams.remove(&stream_id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Есть ли такой realtime-поток?
+    pub fn has_realtime(&self, stream_id: StreamId) -> bool {
+        self.realtime_streams.contains_key(&stream_id)
+    }
+
+    /// Количество активных realtime-потоков.
+    pub fn realtime_count(&self) -> usize {
+        self.realtime_streams.len()
+    }
 }
 
-/// Упрощённый Stream для публичного API (обёртка над StreamManager)
+/// Реальный Stream для публичного API (обёртка над `Arc<Mutex<Connection>>`).
 ///
-/// Предоставляет read/write/close интерфейс.
-///
-/// **Примечание:** в реальной имплементации этот тип будет интегрирован
-/// с Connection для отправки данных через сокет. Сейчас это заглушка,
-/// показывающая API.
+/// Предоставляет async read/write/close поверх живого соединения:
+/// - `write` резервирует offset через flow-control и отправляет Data-фреймы
+///   (они регистрируются в `pending_acks` для ретрансмиссий);
+/// - `read` качает событийный pump соединения и ждёт уведомления о новых
+///   данных; по FIN возвращает `Error::StreamClosed`;
+/// - `close` отправляет StreamClose (FIN).
 #[derive(Debug)]
 pub struct StreamHandle {
     pub stream_id: StreamId,
     pub connection_id: u32,
-    /// Состояние (локальное зеркало)
-    pub state: StreamState,
+    conn: std::sync::Arc<tokio::sync::Mutex<crate::connection::Connection>>,
 }
 
 impl StreamHandle {
+    /// Привязать хендл к уже открытому потоку соединения.
+    pub fn attach(
+        conn: &std::sync::Arc<tokio::sync::Mutex<crate::connection::Connection>>,
+        stream_id: StreamId,
+        connection_id: u32,
+    ) -> Self {
+        Self {
+            stream_id,
+            connection_id,
+            conn: std::sync::Arc::clone(conn),
+        }
+    }
+
     pub async fn read(&mut self, max_len: usize) -> Result<Vec<u8>> {
-        // В реальной реализации:
-        // 1. Проверить receive_buffer в StreamManager
-        // 2. Если данных нет — ждать через канал (tokio::sync::oneshot)
-        // 3. Вернуть непрерывный блок данных
-        todo!("StreamHandle::read integration with Connection")
+        let notify = {
+            let c = self.conn.lock().await;
+            c.rx_notify()
+        };
+        loop {
+            let step = {
+                let mut c = self.conn.lock().await;
+                let state = c.streams.get_stream(self.stream_id)?.state;
+                // Сначала забираем уже буферизованные данные БЕЗ pump'а:
+                // pump_once() блокируется на socket.recv(), и если данные уже
+                // лежат в receive_buffer, ожидание сокета было бы вечным
+                // дэдлоком (данные есть, а получить их некому).
+                let first = c.streams.get_stream_mut(self.stream_id)?.read(max_len)?;
+                if !first.is_empty() {
+                    (first, state)
+                } else {
+                    // Буфер пуст или есть дыра — выкачиваем следующие пакеты.
+                    c.pump_once().await?;
+                    let state = c.streams.get_stream(self.stream_id)?.state;
+                    let data = c.streams.get_stream_mut(self.stream_id)?.read(max_len)?;
+                    (data, state)
+                }
+            };
+            let (data, state) = step;
+            if !data.is_empty() {
+                return Ok(data);
+            }
+            if !state.can_read() {
+                // FIN получен и буфер осушён.
+                return Err(Error::StreamClosed(self.stream_id, "remote fin".into()));
+            }
+            // Ждём уведомления pump'а (с таймаутом, чтобы не зависнуть навечно).
+            let _ =
+                tokio::time::timeout(std::time::Duration::from_millis(50), notify.notified()).await;
+        }
     }
 
     pub async fn write(&mut self, data: &[u8]) -> Result<()> {
-        // В реальной реализации:
-        // 1. Зарезервировать offset через StreamManager
-        // 2. Создать Data Frame
-        // 3. Отправить через Connection::send_frame()
-        todo!("StreamHandle::write integration with Connection")
+        let mut c = self.conn.lock().await;
+        c.send_stream_data(self.stream_id, data).await
     }
 
     pub async fn close(&mut self) -> Result<()> {
-        // Отправить StreamClose (FIN)
-        todo!("StreamHandle::close integration with Connection")
+        let mut c = self.conn.lock().await;
+        c.streams.shutdown_stream(self.stream_id)?;
+        let frame = Frame::stream_close(
+            c.peer_connection_id.unwrap_or(c.our_connection_id),
+            self.stream_id,
+        );
+        c.send_frame(frame).await
     }
 }
 
@@ -567,5 +738,34 @@ mod tests {
 
         fc.update_window(200);
         assert_eq!(fc.available_window(), 150);
+    }
+
+    #[test]
+    fn test_realtime_stream_manager_roundtrip() {
+        let mut sm = StreamManager::new(true, 100, 1024, 1024 * 1024);
+        let spec = crate::realtime::RealtimeStreamSpec {
+            max_ooo: 8,
+            max_latency_ms: 100,
+            cancel_token: 12345,
+            erasure: None,
+        };
+        let sid = sm.open_realtime(spec.clone(), 200).unwrap();
+        assert!(sm.has_realtime(sid));
+        assert_eq!(sm.realtime_count(), 1);
+        assert!(
+            !sm.has_stream(sid),
+            "realtime не должен быть в обычном реестре"
+        );
+
+        // Получатель открывает поток по StreamRealtimeOpen
+        let mut client_sm = StreamManager::new(false, 100, 1024, 1024 * 1024);
+        client_sm
+            .accept_realtime(sid, spec, 200)
+            .expect("принять realtime-поток");
+        assert!(client_sm.has_realtime(sid));
+
+        // Отмена
+        assert!(client_sm.cancel_realtime(sid));
+        assert!(!client_sm.has_realtime(sid));
     }
 }

@@ -1,0 +1,52 @@
+{
+  "description": "Conformance vector v0.1 #2 — field dispatch escalated to a human, then executed. Exercises a non-monetary irreversible action and the Escalated journal status.",
+  "receipt": {
+    "spec": "aether-action-receipt/0.1",
+    "task_id": 7,
+    "action_id": "act-2207",
+    "actor": {
+      "agent": "dispatch-agent",
+      "org": "northwind-field"
+    },
+    "intent": {
+      "action": "dispatch_technician",
+      "target": "site-3312",
+      "amount_cents": 0,
+      "effect": "irreversible",
+      "basis": [
+        "workorder:WO-9088",
+        "sla:gold"
+      ],
+      "idempotency_key": "key-dispatch-9088"
+    },
+    "policy": {
+      "id": "dispatch-sla-v2",
+      "version": "v2",
+      "verdict": "escalate",
+      "rule": "same-day dispatch to a gold SLA site requires dispatcher approval"
+    },
+    "journal": [
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Escalated",
+        "reason": "amount within limit; gold SLA requires approval"
+      },
+      {
+        "agent": 1,
+        "attempt": 1,
+        "status": "Acknowledged",
+        "reason": "dispatcher approved by ops@northwind"
+      },
+      {
+        "agent": 2,
+        "attempt": 1,
+        "status": "Executed",
+        "reason": "technician T-44 assigned to site-3312"
+      }
+    ],
+    "issued_at": "2026-11-09T10:02:11Z"
+  },
+  "canonical": "{\"action_id\":\"act-2207\",\"actor\":{\"agent\":\"dispatch-agent\",\"org\":\"northwind-field\"},\"intent\":{\"action\":\"dispatch_technician\",\"amount_cents\":0,\"basis\":[\"workorder:WO-9088\",\"sla:gold\"],\"effect\":\"irreversible\",\"idempotency_key\":\"key-dispatch-9088\",\"target\":\"site-3312\"},\"journal\":[{\"agent\":0,\"attempt\":1,\"reason\":\"amount within limit; gold SLA requires approval\",\"status\":\"Escalated\"},{\"agent\":1,\"attempt\":1,\"reason\":\"dispatcher approved by ops@northwind\",\"status\":\"Acknowledged\"},{\"agent\":2,\"attempt\":1,\"reason\":\"technician T-44 assigned to site-3312\",\"status\":\"Executed\"}],\"policy\":{\"id\":\"dispatch-sla-v2\",\"rule\":\"same-day dispatch to a gold SLA site requires dispatcher approval\",\"verdict\":\"escalate\",\"version\":\"v2\"},\"spec\":\"aether-action-receipt/0.1\",\"task_id\":7}",
+  "sha256": "a9ed54d71fb7155aaa6a5ca6972f461a06003c62d39b25f32e01902ac6bee0a2"
+}

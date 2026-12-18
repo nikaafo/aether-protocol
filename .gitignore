@@ -1,6 +1,5 @@
 # Rust
 target/
-Cargo.lock
 
 # IDE
 .vscode/
@@ -20,5 +19,53 @@ Thumbs.db
 *.exe
 *.dll
 
-# Logs
+# Runtime logs
 *.log
+
+# Local object storage (dev only)
+/data/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local agent tooling
+.kilo/
+
+# Python caches / test artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+.venv/
+venv/
+
+# infra runtime
+infra/.runtime/
+*.pid
+
+# Frontend (Next.js): dependencies and build artifacts are not committed
+frontend/node_modules/
+frontend/.next/
+frontend/*.tsbuildinfo
+frontend/next-env.d.ts
+frontend/test-results/
+frontend/playwright-report/
+test-results/
+playwright-report/
+
+# TypeScript SDK: the lockfile is committed, dependencies are not
+sdk/typescript/node_modules/
+sdk/typescript/*.tsbuildinfo
+
+# Evidence demo: generated artifacts and logs
+examples/evidence-demo/out/
+
+# Evidence release artifacts and conformance reports are build output
+/dist/
+/conformance/reports/
+
+# Local self-signed TLS for dev-edge (not a production secret, but not committed)
+.local-tls/

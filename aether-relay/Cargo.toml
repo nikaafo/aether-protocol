@@ -1,0 +1,16 @@
+[package]
+name = "aether-relay"
+version = "0.1.0"
+edition = "2024"
+description = "Aether Relay — infrastructure for lossy-channel relay (duct + store & forward)"
+license = "Apache-2.0"
+repository = "https://github.com/nikaafo/aether-protocol"
+
+[dependencies]
+aether-core = { path = "../aether-core" }
+rand = "0.8"
+tokio = { version = "1", features = ["full"] }
+
+[[bin]]
+name = "aether-relayd"
+path = "src/main.rs"

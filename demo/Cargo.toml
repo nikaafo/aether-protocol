@@ -3,14 +3,24 @@ name = "aether-demo"
 version = "0.1.0"
 edition = "2021"
 description = "Aether Protocol — демо-приложение (echo server + client)"
-license = "MIT OR Apache-2.0"
+license = "Apache-2.0"
 
 [[bin]]
 name = "aether-demo"
 path = "src/main.rs"
 
+# Governed agent chain: intent -> policy -> journal -> proof -> recovery.
+# This is the reproducible demonstration referenced by the product README.
+[[bin]]
+name = "aether-agent-chain"
+path = "src/agent_chain.rs"
+
 [dependencies]
 aether-core = { path = "../aether-core" }
+aether-relay = { path = "../aether-relay" }
 tokio = { version = "1", features = ["net", "time", "sync", "rt", "macros", "rt-multi-thread"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
+# Для режима `sla`: подпись участников и хэш параметров домена
+ed25519-dalek = "2"
+sha2 = "0.10"

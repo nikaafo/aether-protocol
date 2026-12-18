@@ -1,0 +1,31 @@
+{
+  "id": "refunds-limit-v4",
+  "name": "Refunds and credits",
+  "scope": "Refund agent · Stripe · order credits",
+  "version": "v4",
+  "mode": "enforce",
+  "owner": "Head of Support Ops",
+  "allowedActions": [
+    "issue_credit",
+    "issue_store_credit"
+  ],
+  "autoApproveLimitCents": 30000,
+  "hardCapCents": 150000,
+  "forbidIrreversible": false,
+  "forbidDuplicates": true,
+  "rules": [
+    "issue_credit and issue_store_credit are permitted",
+    "amounts above $300.00 require human approval",
+    "amounts above $1500.00 are denied outright",
+    "the idempotency key is burned after execution; a replay is denied",
+    "a refund must reference a verified ticket and order",
+    "only claude-sonnet-4 may be used; other models are denied before any money check"
+  ],
+  "updatedAt": "2026-11-09",
+  "allowedModels": [
+    "claude-sonnet-4"
+  ],
+  "maxCost1mTokensCents": 1000,
+  "maxLatencyBudgetMs": 800,
+  "requireRoute": false
+}

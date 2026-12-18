@@ -1,0 +1,62 @@
+# P2: Alerting rules для Aether edge.
+# Импортируются в Prometheus из prometheus.yml (rule_files).
+
+groups:
+  - name: aether.edge.health
+    rules:
+      # Edge процесс не отвечает — down.
+      - alert: AetherEdgeDown
+        expr: aether_edge_uptime_seconds == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: aether-edge
+        annotations:
+          summary: "Aether edge is down (uptime is 0)"
+          description: "Edge process is either not running or not reporting metrics."
+
+      # Silent upstream timeouts — «тихий обрыв» (upstream молчит).
+      - alert: AetherSilentTimeoutsHigh
+        expr: rate(aether_edge_silent_timeouts_total[5m]) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+          service: aether-edge
+        annotations:
+          summary: "Aether edge silent upstream timeouts are elevated"
+          description: "Upstream LLM provider is frequently timing out on first token or between tokens. Check provider health and EDGE_MAX_SILENCE_* settings."
+
+  - name: aether.edge.sla
+    rules:
+      # TTFT (p99) превышает 200 мс — SLA budget breach.
+      - alert: AetherTTFTHigh
+        expr: histogram_quantile(0.99, rate(aether_edge_ttft_milliseconds_bucket[5m])) > 200
+        for: 1m
+        labels:
+          severity: critical
+          service: aether-edge
+        annotations:
+          summary: "Aether edge p99 TTFT exceeds budget (200ms)"
+          description: "p99 time-to-first-token is above the latency budget. Investigate upstream latency and token eviction."
+
+      # p99 token latency превышает 50 мс.
+      - alert: AetherTokenLatencyHigh
+        expr: histogram_quantile(0.99, rate(aether_edge_token_latency_milliseconds_bucket[5m])) > 50
+        for: 1m
+        labels:
+          severity: warning
+          service: aether-edge
+        annotations:
+          summary: "Aether edge p99 token latency exceeds 50ms"
+          description: "Token delivery latency is degrading; check bufferbloat and cancel_threshold settings."
+
+      # Доля evicted токенов > 10% от всех доставленных.
+      - alert: AetherEvictionRateHigh
+        expr: rate(aether_edge_tokens_evicted_total[5m]) / rate(aether_edge_tokens_total[5m]) > 0.10
+        for: 1m
+        labels:
+          severity: warning
+          service: aether-edge
+        annotations:
+          summary: "Aether edge token eviction rate > 10%"
+          description: "Too many tokens are being evicted as stale — latency budget is too tight or upstream is congested."

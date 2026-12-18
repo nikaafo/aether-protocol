@@ -1,0 +1,18 @@
+# cargo-audit policy.
+#
+# The remaining entries are either unreachable in this build or have no patched
+# version. Each ignore names the reason; do not add an ignore without one.
+
+[advisories]
+ignore = [
+  # libsqlite3-sys is a lockfile dependency of sqlx-core, but no SQLite driver
+  # feature is enabled (aether-control/aether-cloud use `postgres` only), so the
+  # C library is never built into a shipped binary.
+  "RUSTSEC-2026-0459",
+  # ttf-parser is unmaintained; pulled by pdf-extract for font metrics. No fixed
+  # version exists. Tracked in the risk register.
+  "RUSTSEC-2026-0192",
+  # unsafe-libyaml is unmaintained; transitive through serde_yaml in the frozen
+  # L4 crates. No fixed version exists; not used by the control plane.
+  "RUSTSEC-2024-0449",
+]

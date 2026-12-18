@@ -1,0 +1,151 @@
+# Aether edge — Deployment (нативный Kubernetes Deployment, apps/v1).
+# Запускает тот же infra/Dockerfile, что в docker-compose (prod path),
+# но в Kubernetes: реплики, env от ConfigMap/Secret, пробы /health и /metrics,
+# graceful shutdown через SIGTERM + grace-window (pod-level).
+#
+# Требует существующего секрета edge-secret (см. infra/vault/bootstrap.sh).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge
+  namespace: aether
+  labels:
+    app: aether
+    tier: edge
+spec:
+  # ≥2 реплики в проде; rolling-деплой штатным стратегией K8s (без downtime).
+  replicas: 2
+  selector:
+    matchLabels:
+      app: aether
+      tier: edge
+  template:
+    metadata:
+      labels:
+        app: aether
+        tier: edge
+    spec:
+      # P6: SIGTERM → edge дренит in-flight SSE-ответы (grace window).
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: edge
+          image: ghcr.io/aether-protocol/aether-edge:latest # или :<commit-sha>
+          args: ["aether-edge"]
+          env:
+            # Не-секретная конфигурация из ConfigMap (edge-configmap.yaml).
+            - name: EDGE_LISTEN
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_LISTEN
+            - name: EDGE_MODELS
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_MODELS
+            - name: EDGE_MODEL_DEFAULT
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_MODEL_DEFAULT
+            - name: EDGE_BUDGET_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_BUDGET_MS
+            - name: EDGE_MAX_OOO
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_MAX_OOO
+            - name: EDGE_CANCEL_THRESHOLD
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_CANCEL_THRESHOLD
+            - name: EDGE_MAX_SILENCE_FIRST_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_MAX_SILENCE_FIRST_MS
+            - name: EDGE_MAX_SILENCE_BETWEEN_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_MAX_SILENCE_BETWEEN_MS
+            - name: EDGE_RATE_LIMIT_PER_SEC
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_RATE_LIMIT_PER_SEC
+            - name: EDGE_RATE_LIMIT_PER_IP
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_RATE_LIMIT_PER_IP
+            - name: EDGE_SHUTDOWN_GRACE_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_SHUTDOWN_GRACE_MS
+            - name: RUST_LOG
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: RUST_LOG
+            - name: LOG_FORMAT
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: LOG_FORMAT
+            # P1: входящий TLS. Пути берём из ConfigMap, сами сертификаты —
+            # файлами из Secret-тома (volumeMounts tls → /etc/aether/tls).
+            - name: EDGE_TLS_CERT
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_TLS_CERT
+            - name: EDGE_TLS_KEY
+              valueFrom:
+                configMapKeyRef:
+                  name: edge-config
+                  key: EDGE_TLS_KEY
+            # Секреты из Kubernetes Secret (создаётся Vault bootstrap'ом).
+            - name: EDGE_API_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: edge-secret
+                  key: EDGE_API_KEYS
+            - name: EDGE_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: edge-secret
+                  key: EDGE_SIGNING_KEY
+          ports:
+            - containerPort: 9000
+              protocol: tcp
+          # Входящий TLS: сертификаты монтируются файлами из секрета
+          # (`edge-secret` → том tls → /etc/aether/tls → EDGE_TLS_CERT/KEY).
+          # Если EDGE_TLS_CERT/KEY не заданы — edge стартует в plain-HTTP dev.
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/aether/tls
+              readOnly: true
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 9000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 9000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+      volumes:
+        - name: tls
+          secret:
+            secretName: edge-secret

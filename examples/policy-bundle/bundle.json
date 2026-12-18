@@ -1,0 +1,54 @@
+{
+  "org_id": "org_acme",
+  "version": "2026-11-09",
+  "policies": [
+    {
+      "id": "refunds-limit-v3",
+      "name": "Refunds and credits",
+      "scope": "Refund agent · Stripe · order credits",
+      "version": "v3",
+      "mode": "enforce",
+      "owner": "Head of Support Ops",
+      "allowedActions": [
+        "issue_credit"
+      ],
+      "autoApproveLimitCents": 50000,
+      "hardCapCents": 200000,
+      "forbidIrreversible": false,
+      "forbidDuplicates": true,
+      "rules": [
+        "issue_credit allowed up to $2,000 hard cap",
+        "amounts above $500 require human approval",
+        "idempotency key is burned after execution",
+        "refund must reference a verified ticket and order"
+      ],
+      "updatedAt": "2026-11-04"
+    },
+    {
+      "id": "irreversible-deny-v1",
+      "name": "Irreversible actions",
+      "scope": "All agents · account and identity records",
+      "version": "v2",
+      "mode": "enforce",
+      "owner": "Risk & Compliance",
+      "allowedActions": [
+        "change_plan",
+        "approve_claim"
+      ],
+      "autoApproveLimitCents": 2500000,
+      "hardCapCents": 5000000,
+      "forbidIrreversible": false,
+      "forbidDuplicates": true,
+      "rules": [
+        "delete_account is denied in enforce mode",
+        "irreversible changes require a human decision"
+      ],
+      "updatedAt": "2026-11-09"
+    }
+  ],
+  "signature": {
+    "alg": "ed25519",
+    "key_id": "aether-demo-2026",
+    "value": "TmJVMNn7erkduOOuvg6TYsowaph6XXtrz2Sj69ZXJr81OC7M77E7BU4nuRiYxvrQJsWcgrd9Pn5G+qqsKdQ4Aw=="
+  }
+}

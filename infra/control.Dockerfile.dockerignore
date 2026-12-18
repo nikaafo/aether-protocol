@@ -1,0 +1,34 @@
+# Build context for `infra/control.Dockerfile` (Dockerfile-specific ignore).
+#
+# The image only runs `cargo build --release --locked -p aether-control
+# --features postgres`, so the context must contain the Cargo workspace
+# (Cargo.toml / Cargo.lock / toolchain / member crates) and nothing else.
+# Without this file the whole repository is sent to the daemon: `target/`,
+# `frontend/node_modules`, `.git`, docs and archived products add gigabytes.
+
+# VCS / CI
+.git
+.gitignore
+.github
+
+# Rust build outputs (the image builds its own)
+target
+**/target
+
+# Not part of the Rust workspace build
+frontend
+products
+archive
+dist
+docs
+scripts
+sdk
+examples
+spec
+conformance
+data
+creative
+web
+test-results
+platform
+infra

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aether-protocol.dev/spec/schema/verification-receipt-0.1.json",
+  "title": "Aether Verification Receipt v0.1",
+  "description": "Closed schema. A counterparty checked a packet: what it checked, with what result, at what time.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec", "receipt_id", "packet", "verifier", "result", "verified_at"],
+  "properties": {
+    "spec": { "const": "aether-verification-receipt/0.1" },
+    "receipt_id": { "type": "string", "minLength": 1 },
+    "packet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "digest", "issuer_key_id"],
+      "properties": {
+        "profile": { "type": "string", "minLength": 1 },
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "issuer_key_id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "verifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["counterparty_id", "channel"],
+      "properties": {
+        "counterparty_id": { "type": "string", "minLength": 1 },
+        "channel": { "enum": ["web", "api", "manual"] },
+        "fingerprint_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest_ok", "signature_ok", "rule_checked", "verdict"],
+      "properties": {
+        "digest_ok": { "type": "boolean" },
+        "signature_ok": { "type": "boolean" },
+        "rule_checked": { "type": "boolean" },
+        "verdict": { "enum": ["valid", "invalid"] }
+      }
+    },
+    "verified_at": { "type": "string", "minLength": 1 }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "result": { "properties": { "verdict": { "const": "valid" } } } },
+        "required": ["result"]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "properties": {
+              "digest_ok": { "const": true },
+              "signature_ok": { "const": true },
+              "rule_checked": { "const": true }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

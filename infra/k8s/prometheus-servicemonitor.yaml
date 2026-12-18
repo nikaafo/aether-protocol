@@ -1,0 +1,32 @@
+# Aether edge — Prometheus ServiceMonitor.
+# Собирает /metrics (Prometheus-text) с подов edge в кластерный Prometheus
+# (prometheus-operator). См. infra/monitoring/prometheus.yml — те же метрики.
+#
+# Схема: apiextensions-оператор prometheus-operator (monitoring.coreos.com/v1).
+#   - selector:          LabelSelector по лейблам Endpoints-объектов (Service/Endpoints)
+#   - namespaceSelector: namespace(s), где искать (по умолчанию — как у ServiceMonitor)
+#   - endpoints[].port:  ИМЯ порта Service (`.spec.ports[].name`, см. edge-service.yaml)
+#   - endpoints[].path:  путь, откуда scrape'ить (default: /metrics)
+#   - jobLabel:          лейбл Service, который станет `job` для метрик
+#                        (default: имя Service). НЕ путать с невалидным `jobName`.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: edge
+  namespace: aether
+  labels:
+    app: aether
+    tier: edge
+spec:
+  jobLabel: edge
+  selector:
+    matchLabels:
+      app: aether
+      tier: edge
+  namespaceSelector:
+    matchNames:
+      - aether
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s

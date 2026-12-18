@@ -1,0 +1,26 @@
+{
+  "description": "counterparty rejected a packet through the API because the rule check failed",
+  "receipt": {
+    "spec": "aether-verification-receipt/0.1",
+    "receipt_id": "vr-demo-0002",
+    "packet": {
+      "profile": "dd-dispute-packet/1.1",
+      "digest": "01b9a7f2f0651990077cb92a5973ec4cccde303d20cd2bf386b5edd2e886edea",
+      "issuer_key_id": "deductiondesk-2026"
+    },
+    "verifier": {
+      "counterparty_id": "retailer-zenith",
+      "channel": "api",
+      "fingerprint_sha256": "9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0"
+    },
+    "result": {
+      "digest_ok": true,
+      "signature_ok": true,
+      "rule_checked": false,
+      "verdict": "invalid"
+    },
+    "verified_at": "2026-11-25T14:22:31Z"
+  },
+  "canonical": "{\"packet\":{\"digest\":\"01b9a7f2f0651990077cb92a5973ec4cccde303d20cd2bf386b5edd2e886edea\",\"issuer_key_id\":\"deductiondesk-2026\",\"profile\":\"dd-dispute-packet/1.1\"},\"receipt_id\":\"vr-demo-0002\",\"result\":{\"digest_ok\":true,\"rule_checked\":false,\"signature_ok\":true,\"verdict\":\"invalid\"},\"spec\":\"aether-verification-receipt/0.1\",\"verified_at\":\"2026-11-25T14:22:31Z\",\"verifier\":{\"channel\":\"api\",\"counterparty_id\":\"retailer-zenith\",\"fingerprint_sha256\":\"9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0\"}}",
+  "sha256": "007f068066dcc8893818d3cefb6e170e7168cc010dad9c7c00c34994fe4e412e"
+}

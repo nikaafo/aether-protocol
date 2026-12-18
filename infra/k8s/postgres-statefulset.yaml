@@ -1,0 +1,97 @@
+# Postgres for aether-cloud — StatefulSet (single-writer, PVC).
+#
+# Для продакшена предпочтителен managed-Postgres (RDS/Cloud SQL/Neon): тогда
+# этот манифест не нужен — укажите хост в `cloud-config` (AETHER_CLOUD_PGHOST).
+# Данный StatefulSet — самодостаточный вариант «всё в кластере».
+#
+# Требует Secret `cloud-secret` (ключ AETHER_CLOUD_PGPASSWORD) из
+# cloud-secret.example.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: aether
+  labels:
+    app: aether
+    tier: db
+spec:
+  # Headless — стабильный DNS-адрес пода для StatefulSet.
+  clusterIP: None
+  selector:
+    app: aether
+    tier: db
+  ports:
+    - name: pg
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: aether
+  labels:
+    app: aether
+    tier: db
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aether
+      tier: db
+  template:
+    metadata:
+      labels:
+        app: aether
+        tier: db
+    spec:
+      securityContext:
+        fsGroup: 999 # postgres group в образе postgres:16-alpine
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: cloud-config
+                  key: AETHER_CLOUD_PGUSER
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: cloud-config
+                  key: AETHER_CLOUD_PGDATABASE
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cloud-secret
+                  key: AETHER_CLOUD_PGPASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+              protocol: TCP
+          volumeMounts:
+            - name: pg-data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "aether", "-d", "aether"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+  volumeClaimTemplates:
+    - metadata:
+        name: pg-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 20Gi

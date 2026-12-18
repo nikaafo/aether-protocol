@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aether Protocol — демо-кейс (echo)</title>
+<style>
+:root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--acc:#0ea5e9}
+*{box-sizing:border-box;margin:0}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:#f8fafc;line-height:1.5}
+.wrap{max-width:880px;margin:0 auto;padding:48px 24px}
+h1{font-size:32px;letter-spacing:-.5px;margin-bottom:6px}
+.sub{color:var(--mut);margin-bottom:28px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px}
+.card h2{font-size:18px;margin-bottom:10px}
+code{background:#eef2ff;border:1px solid var(--line);border-radius:6px;padding:2px 6px;font-size:13px}
+pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:16px;overflow:auto;font-size:13px;margin-top:8px}
+footer{border-top:1px solid var(--line);padding:22px 0;color:var(--mut);font-size:13px;margin-top:30px}
+</style></head><body>
+<div class="wrap">
+<h1>Aether Protocol — демо-кейс</h1>
+<div class="sub">Обучающий пример: echo-сервер/клиент. Это не продающая страница — она показывает, как работает транспорт, а не зазывает покупать.</div>
+
+<div class="card"><h2>Что здесь происходит</h2>
+<p>Демо поднимает Aether-соединение (L4), открывает поток, отправляет <code>hello</code> и получает его обратно. Весь код — открытый <code>aether-core</code>.</p>
+<pre>aether-demo  →  aether-core (transport/framing/handshake)  →  echo</pre>
+</div>
+
+<div class="card"><h2>Запуск</h2>
+<pre>cargo run -p aether-demo</pre>
+<p style="margin-top:8px">После старта в консоли появится приглашение <code>&gt;</code>. Введите текст — сервер вернёт его потоком обратно.</p>
+</div>
+
+<div class="card"><h2>Мини-код</h2>
+<pre>let mut listener = Connection::bind("0.0.0.0:9000", identity, cfg).await?;
+let mut conn = Connection::connect("127.0.0.1:9000", cfg).await?;
+let mut s = conn.open_stream().await?;
+s.write(b"hello, aether!").await?;
+</pre>
+</div>
+
+<div class="card"><h2>Что попробовать дальше</h2>
+<p><b>aether-transfer</b> — доставка файлов под SLA (подписанные Ed25519-обязательства);<br>
+<b>spec/</b> — спецификация протокола v1/v2 (тоже открыта);<br>
+<b>docs/DEVELOPER.md</b> и <b>docs/PRODUCT.md</b> — как устроен транспорт и что это за продукт.</p>
+</div>
+
+<footer>© 2026 Aether Protocol · demo — обучающий пример. Протокол и ядро открыты (Apache-2.0).</footer>
+</div>

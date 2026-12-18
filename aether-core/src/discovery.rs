@@ -20,7 +20,7 @@ use crate::identity::Identity;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::net::UdpSocket;
@@ -29,9 +29,6 @@ use tokio::time;
 
 /// Мультикаст-адрес для Aether Discovery (IPv4)
 const MDNS_GROUP_V4: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 252);
-
-/// Мультикаст-адрес для Aether Discovery (IPv6)
-const MDNS_GROUP_V6: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfc);
 
 /// Порт для мультикаст-обнаружения
 const MDNS_PORT: u16 = 9001;
@@ -80,7 +77,11 @@ pub struct PeerInfo {
 
 impl PeerInfo {
     /// Создать из identity
-    pub fn from_identity(identity: &Identity, addresses: Vec<SocketAddr>, connection_id: u64) -> Self {
+    pub fn from_identity(
+        identity: &Identity,
+        addresses: Vec<SocketAddr>,
+        connection_id: u64,
+    ) -> Self {
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -192,9 +193,12 @@ impl DiscoveryMessage {
             0x02 => DiscoveryMessageType::Query,
             0x03 => DiscoveryMessageType::Response,
             0x04 => DiscoveryMessageType::Goodbye,
-            _ => return Err(Error::ProtocolViolation(format!(
-                "Unknown discovery message type: 0x{:02x}", data[4]
-            ))),
+            _ => {
+                return Err(Error::ProtocolViolation(format!(
+                    "Unknown discovery message type: 0x{:02x}",
+                    data[4]
+                )));
+            }
         };
 
         let version = data[5];
@@ -225,7 +229,7 @@ pub struct DiscoveryService {
 
 impl DiscoveryService {
     /// Создать и запустить сервис обнаружения
-    pub async fn bind(identity: &Identity, port: u16) -> Result<Self> {
+    pub async fn bind(identity: &Identity, _port: u16) -> Result<Self> {
         let bind_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), MDNS_PORT);
         let socket = UdpSocket::bind(bind_addr).await?;
 
@@ -335,7 +339,11 @@ impl DiscoveryService {
 
                 let peer_info = msg.peer_info.clone();
                 self.cache_peer(peer_info.clone());
-                tracing::debug!("Discovered peer: {} at {}", peer_info.identity_hash, src_addr);
+                tracing::debug!(
+                    "Discovered peer: {} at {}",
+                    peer_info.identity_hash,
+                    src_addr
+                );
             }
             DiscoveryMessageType::Query => {
                 // Отвечаем своим анонсом
@@ -441,7 +449,12 @@ pub struct DhtRecord {
 
 impl DhtRecord {
     /// Создать новую DHT-запись
-    pub fn new(identity_hash: String, addresses: Vec<SocketAddr>, connection_id: u64, ttl: u64) -> Self {
+    pub fn new(
+        identity_hash: String,
+        addresses: Vec<SocketAddr>,
+        connection_id: u64,
+        ttl: u64,
+    ) -> Self {
         let created = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -503,11 +516,7 @@ mod tests {
     #[test]
     fn test_discovery_message_encode_decode() {
         let id = Identity::generate();
-        let info = PeerInfo::from_identity(
-            &id,
-            vec!["127.0.0.1:9000".parse().unwrap()],
-            0xABCD,
-        );
+        let info = PeerInfo::from_identity(&id, vec!["127.0.0.1:9000".parse().unwrap()], 0xABCD);
         let msg = DiscoveryMessage::announce(info);
 
         let data = msg.encode();
@@ -572,11 +581,7 @@ mod tests {
     #[test]
     fn test_peer_info_encode_decode() {
         let id = Identity::generate();
-        let info = PeerInfo::from_identity(
-            &id,
-            vec!["192.168.1.1:9000".parse().unwrap()],
-            0xDEAD,
-        );
+        let info = PeerInfo::from_identity(&id, vec!["192.168.1.1:9000".parse().unwrap()], 0xDEAD);
 
         let encoded = info.encode();
         let decoded = PeerInfo::decode(&encoded).unwrap();

@@ -1,0 +1,11 @@
+# Aether edge — Kubernetes namespace.
+# Целевой хост для edge Deployments/Service/ServiceMonitor.
+#
+# Производственный деплой: `kubectl apply -f infra/k8s/` (см. README.md).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aether
+  labels:
+    app: aether
+    tier: edge

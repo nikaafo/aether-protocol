@@ -6,8 +6,8 @@
 //! - Identity revocation
 //! - Federation support
 
-pub mod vault;
 pub mod rotation;
+pub mod vault;
 
 use aether_core::Identity;
 use serde::{Deserialize, Serialize};
@@ -59,12 +59,16 @@ impl IdentityManager {
     pub fn new(config: IdentityConfig) -> Result<Self, String> {
         let vault: Box<dyn KeyVault> = match config.vault_type.as_str() {
             "file" => {
-                let path = config.key_path.as_ref()
+                let path = config
+                    .key_path
+                    .as_ref()
                     .ok_or("key_path required for file vault")?;
                 Box::new(vault::FileVault::new(path))
             }
             "env" => {
-                let var = config.env_var.as_ref()
+                let var = config
+                    .env_var
+                    .as_ref()
                     .ok_or("env_var required for env vault")?;
                 Box::new(vault::EnvVault::new(var))
             }
@@ -86,6 +90,11 @@ impl IdentityManager {
             rotation: config.rotation.clone(),
             config,
         })
+    }
+
+    /// Configuration this manager was created with.
+    pub fn config(&self) -> &IdentityConfig {
+        &self.config
     }
 
     /// Get the current identity hash

@@ -1,0 +1,68 @@
+{
+  "description": "Conformance vector v0.1 #3 — branch node loses its uplink, stores the action, recovers and forwards it. Exercises the failure journal path, a reversible effect and the ext extension member.",
+  "receipt": {
+    "spec": "aether-action-receipt/0.1",
+    "task_id": 19,
+    "action_id": "act-3310",
+    "actor": {
+      "agent": "parts-agent",
+      "org": "northwind-field"
+    },
+    "intent": {
+      "action": "reserve_part",
+      "target": "van-12",
+      "amount_cents": 18900,
+      "effect": "reversible",
+      "basis": [
+        "workorder:WO-9101",
+        "stock:SKU-4410"
+      ],
+      "idempotency_key": "key-part-9101"
+    },
+    "policy": {
+      "id": "parts-van-stock-v1",
+      "version": "v1",
+      "verdict": "allow",
+      "rule": "van stock reservations up to $250.00 are auto-approved"
+    },
+    "journal": [
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Sent",
+        "reason": "branch buffer: uplink down, stored with ttl 30m"
+      },
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Failed",
+        "reason": "channel unreachable: uplink loss 100%"
+      },
+      {
+        "agent": 0,
+        "attempt": 2,
+        "status": "Recovered",
+        "reason": "uplink restored after 42s, forwarding stored action"
+      },
+      {
+        "agent": 1,
+        "attempt": 2,
+        "status": "Acknowledged",
+        "reason": "received from branch node"
+      },
+      {
+        "agent": 2,
+        "attempt": 2,
+        "status": "Executed",
+        "reason": "part SKU-4410 reserved for van-12"
+      }
+    ],
+    "issued_at": "2026-11-09T11:14:52Z",
+    "ext": {
+      "branch": "northwind-branch-12",
+      "recovery_ms": 42000
+    }
+  },
+  "canonical": "{\"action_id\":\"act-3310\",\"actor\":{\"agent\":\"parts-agent\",\"org\":\"northwind-field\"},\"ext\":{\"branch\":\"northwind-branch-12\",\"recovery_ms\":42000},\"intent\":{\"action\":\"reserve_part\",\"amount_cents\":18900,\"basis\":[\"workorder:WO-9101\",\"stock:SKU-4410\"],\"effect\":\"reversible\",\"idempotency_key\":\"key-part-9101\",\"target\":\"van-12\"},\"journal\":[{\"agent\":0,\"attempt\":1,\"reason\":\"branch buffer: uplink down, stored with ttl 30m\",\"status\":\"Sent\"},{\"agent\":0,\"attempt\":1,\"reason\":\"channel unreachable: uplink loss 100%\",\"status\":\"Failed\"},{\"agent\":0,\"attempt\":2,\"reason\":\"uplink restored after 42s, forwarding stored action\",\"status\":\"Recovered\"},{\"agent\":1,\"attempt\":2,\"reason\":\"received from branch node\",\"status\":\"Acknowledged\"},{\"agent\":2,\"attempt\":2,\"reason\":\"part SKU-4410 reserved for van-12\",\"status\":\"Executed\"}],\"policy\":{\"id\":\"parts-van-stock-v1\",\"rule\":\"van stock reservations up to $250.00 are auto-approved\",\"verdict\":\"allow\",\"version\":\"v1\"},\"spec\":\"aether-action-receipt/0.1\",\"task_id\":19}",
+  "sha256": "0d8755964f839d2025f3eab49f60e7d1d3a334a9312c7901d7941d61e85a09d9"
+}

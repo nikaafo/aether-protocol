@@ -1,0 +1,128 @@
+name: Hardening
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Еженедельный supply-chain аудит зависимостей.
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  audit:
+    name: Supply-chain audit (cargo-audit / cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          channel: "1.97.1"
+      - name: Install cargo-audit (fixed version; builds once)
+        run: cargo install cargo-audit --locked
+      - name: cargo audit (RustSec advisory DB)
+        # See audit.toml for the reasons behind each ignore. cargo-audit 0.23
+        # no longer reads the config file, so the ids are passed explicitly.
+        run: >-
+          cargo audit
+          --ignore RUSTSEC-2026-0459
+          --ignore RUSTSEC-2026-0192
+          --ignore RUSTSEC-2024-0449
+      - name: cargo deny (advisories + licenses)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --advisories --licenses
+
+  secret-scan:
+    name: Secret scan (gitleaks, history + working tree)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # История целиком: секрет, удалённый «следующим коммитом», остаётся
+          # в git навсегда — сканировать надо историю, а не только HEAD.
+          fetch-depth: 0
+      - name: Install gitleaks (pinned + checksum)
+        run: |
+          set -euo pipefail
+          version=8.28.0
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${version}"
+          curl -fsSL "$base/gitleaks_${version}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          curl -fsSL "$base/gitleaks_${version}_checksums.txt" -o /tmp/gitleaks.sums
+          (cd /tmp && grep "gitleaks_${version}_linux_x64.tar.gz" gitleaks.sums | sha256sum -c -)
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks version
+      - name: gitleaks detect (.gitleaks.toml allowlist = демо-данные)
+        run: /tmp/gitleaks detect --source . --config .gitleaks.toml --redact --no-banner --exit-code 1
+
+  locked-all-features:
+    name: Reproducible full build/gates (--locked, --all-features)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          channel: "1.97.1"
+      - name: Build --locked (all targets)
+        run: cargo build --workspace --all-targets --locked
+      - name: Build --all-features --locked
+        run: cargo build --workspace --all-targets --all-features --locked
+      - name: Test --all-features --locked
+        run: cargo test --workspace --all-features --locked
+      - name: Clippy --all-features --locked
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+  property-tests:
+    name: Property-based tests (stable, no nightly, fast)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          channel: "1.97.1"
+      - name: Proptest (no-panic + roundtrip invariants)
+        run: cargo test -p aether-core --test proptest_properties --release
+
+  fuzz-nightly:
+    name: Fuzz smoke (nightly, scheduled/dispatch)
+    # Тяжёлый fuzz не блокирует PR: каждый PR гоняет proptest выше.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Generate seed corpora
+        run: cd aether-core/fuzz && cargo +nightly run --example gen_seeds
+      - name: Build all fuzz targets
+        run: cd aether-core/fuzz && cargo +nightly fuzz build
+      - name: Fuzz framing_decode (60 s)
+        run: cd aether-core/fuzz && cargo +nightly fuzz run framing_decode -- -seed_inputs=seeds/framing -max_total_time=60 -print_final_stats=1 || true
+      - name: Fuzz handshake_extensions (60 s)
+        run: cd aether-core/fuzz && cargo +nightly fuzz run handshake_extensions -- -seed_inputs=seeds/handshake -max_total_time=60 -print_final_stats=1 || true
+      - name: Fuzz realtime_segments (60 s)
+        run: cd aether-core/fuzz && cargo +nightly fuzz run realtime_segments -- -seed_inputs=seeds/realtime -max_total_time=60 -print_final_stats=1 || true
+      - name: Check for crashes (fail if any)
+        if: always()
+        run: |
+          set -e
+          crashes=$(find aether-core/fuzz/artifacts aether-core/fuzz -maxdepth 2 -name 'crash-*' 2>/dev/null || true)
+          if [ -n "$crashes" ]; then
+            echo "::error::FUZZ CRASH INPUTS FOUND:"
+            echo "$crashes"
+            ls -la aether-core/fuzz/artifacts/ 2>/dev/null || true
+            exit 1
+          fi
+          echo "No fuzz crashes found."
+      - name: Upload crashes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: aether-core/fuzz/artifacts/

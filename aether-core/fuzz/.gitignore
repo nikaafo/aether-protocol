@@ -1,0 +1,4 @@
+# cargo-fuzz артефакты и корпусы (генерируются прогонами; seeds/ — в git)
+target/
+corpus/
+artifacts/

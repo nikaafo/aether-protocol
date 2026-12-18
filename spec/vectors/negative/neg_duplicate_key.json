@@ -1,0 +1,15 @@
+{
+  "vector": "neg_duplicate_key",
+  "profile": "aether-action-receipt/0.1",
+  "description": "Two occurrences of one key: parsers may keep different ones and disagree on the bytes.",
+  "options": {
+    "require_proof": false
+  },
+  "raw": "{\"a\":1,\"a\":2}",
+  "expect": {
+    "accepted": false,
+    "errors": [
+      "E_CANON_DUPLICATE_KEY"
+    ]
+  }
+}

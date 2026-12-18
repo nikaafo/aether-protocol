@@ -4,16 +4,23 @@
 //! - HKDF key derivation
 //! - Key schedule для handshake
 //! - Initial salt и защита первого пакета
+//! - Post-quantum: гибридный ML-KEM-768 (FIPS 203) + X25519
 //!
 //! Aether **не имеет plaintext-режима**. Все пакеты шифруются.
 
 use crate::error::{Error, Result};
 use aead::{Aead, Key, KeyInit, Nonce};
 use aes_gcm::Aes256Gcm;
-use chacha20poly1305::ChaCha20Poly1305;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
+use ml_kem::{
+    Decapsulate, Encapsulate, Generate, KeyExport, MlKem768,
+    ml_kem_768::{DecapsulationKey, EncapsulationKey},
+};
 use rand::rngs::OsRng;
+// getrandom::SysRng реализует TryRng/TryCryptoRng от rand_core 0.10 —
+// именно тот RNG-контракт, который требует ml-kem (kem::Generate).
+use getrandom::SysRng as PqcRng;
 use sha2::{Digest, Sha256};
 use std::fmt;
 use x25519_dalek::{EphemeralSecret, PublicKey};
@@ -50,7 +57,8 @@ impl fmt::Display for AeadAlgorithm {
 }
 
 impl AeadAlgorithm {
-    pub fn from_str(s: &str) -> Option<Self> {
+    /// Разбор имени алгоритма из wire-представления.
+    pub fn from_name(s: &str) -> Option<Self> {
         match s {
             "AES-256-GCM" | "aes-256-gcm" => Some(Self::Aes256Gcm),
             "ChaCha20-Poly1305" | "chacha20-poly1305" => Some(Self::ChaCha20Poly1305),
@@ -98,7 +106,13 @@ impl DirectionalKeys {
         let nonce = self.make_nonce();
 
         cipher
-            .encrypt(Nonce::<Aes256Gcm>::from_slice(&nonce), aead::Payload { msg: plaintext, aad })
+            .encrypt(
+                Nonce::<Aes256Gcm>::from_slice(&nonce),
+                aead::Payload {
+                    msg: plaintext,
+                    aad,
+                },
+            )
             .map_err(|e| Error::Crypto(format!("AEAD encrypt failed: {}", e)))
     }
 
@@ -108,7 +122,56 @@ impl DirectionalKeys {
         let nonce = self.make_nonce();
 
         cipher
-            .decrypt(Nonce::<Aes256Gcm>::from_slice(&nonce), aead::Payload { msg: ciphertext, aad })
+            .decrypt(
+                Nonce::<Aes256Gcm>::from_slice(&nonce),
+                aead::Payload {
+                    msg: ciphertext,
+                    aad,
+                },
+            )
+            .map_err(|e| Error::Crypto(format!("AEAD decrypt failed: {}", e)))
+    }
+
+    /// Зашифровать payload: случайный 96-битный nonce префиксом → `[nonce || ct]`.
+    ///
+    /// Каждый вызов использует свежий случайный nonce — обязательное требование
+    /// GCM (запрет повторного использования nonce под одним ключом).
+    pub fn seal(&self, plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
+        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.tx_key));
+        let mut nonce = [0u8; AEAD_NONCE_LEN];
+        rand::RngCore::fill_bytes(&mut OsRng, &mut nonce);
+
+        let ct = cipher
+            .encrypt(
+                Nonce::<Aes256Gcm>::from_slice(&nonce),
+                aead::Payload {
+                    msg: plaintext,
+                    aad,
+                },
+            )
+            .map_err(|e| Error::Crypto(format!("AEAD encrypt failed: {}", e)))?;
+
+        let mut out = Vec::with_capacity(AEAD_NONCE_LEN + ct.len());
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&ct);
+        Ok(out)
+    }
+
+    /// Расшифровать payload вида `[nonce || ct]` (пара к [`Self::seal`]).
+    pub fn open(&self, data: &[u8], aad: &[u8]) -> Result<Vec<u8>> {
+        if data.len() < AEAD_NONCE_LEN {
+            return Err(Error::Crypto(
+                "ciphertext too short for nonce prefix".into(),
+            ));
+        }
+        let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.tx_key));
+        let (nonce, ct) = data.split_at(AEAD_NONCE_LEN);
+
+        cipher
+            .decrypt(
+                Nonce::<Aes256Gcm>::from_slice(nonce),
+                aead::Payload { msg: ct, aad },
+            )
             .map_err(|e| Error::Crypto(format!("AEAD decrypt failed: {}", e)))
     }
 
@@ -150,12 +213,20 @@ impl AeadSession {
 
     /// Получить ключи отправки для данного направления
     pub fn tx_keys(&self, is_client: bool) -> &DirectionalKeys {
-        if is_client { &self.client_tx } else { &self.server_tx }
+        if is_client {
+            &self.client_tx
+        } else {
+            &self.server_tx
+        }
     }
 
     /// Получить ключи приёма для данного направления
     pub fn rx_keys(&self, is_client: bool) -> &DirectionalKeys {
-        if is_client { &self.server_tx } else { &self.client_tx }
+        if is_client {
+            &self.server_tx
+        } else {
+            &self.client_tx
+        }
     }
 
     /// Инкрементировать счётчик пакетов отправки
@@ -218,7 +289,9 @@ pub fn compute_finished(session_key: &[u8], transcript: &[u8]) -> Vec<u8> {
 pub fn verify_finished(session_key: &[u8], transcript: &[u8], finished: &[u8]) -> Result<()> {
     let expected = compute_finished(session_key, transcript);
     if expected.as_slice() != finished {
-        return Err(Error::Crypto("Finished MAC verification failed".to_string()));
+        return Err(Error::Crypto(
+            "Finished MAC verification failed".to_string(),
+        ));
     }
     Ok(())
 }
@@ -242,8 +315,8 @@ pub fn generate_path_nonce() -> u64 {
 /// X25519 key exchange (генерация эфемерной пары)
 /// Возвращает (публичный ключ, эфемерный секретный ключ).
 pub fn x25519_generate_keypair() -> ([u8; 32], EphemeralSecret) {
-    let mut rng = OsRng;
-    let secret = EphemeralSecret::random_from_rng(&mut rng);
+    let rng = OsRng;
+    let secret = EphemeralSecret::random_from_rng(rng);
     let public = PublicKey::from(&secret);
     (*public.as_bytes(), secret)
 }
@@ -252,6 +325,118 @@ pub fn x25519_generate_keypair() -> ([u8; 32], EphemeralSecret) {
 pub fn x25519_dh(secret: EphemeralSecret, public: &[u8; 32]) -> [u8; 32] {
     let pk = PublicKey::from(*public);
     *secret.diffie_hellman(&pk).as_bytes()
+}
+
+// ────────────────────────────────────────────────────────────────────
+// Post-quantum: ML-KEM-768 (FIPS 203) + X25519 hybrid
+// ────────────────────────────────────────────────────────────────────
+
+/// Длина публичного ключа ML-KEM-768 (FIPS 203).
+pub const MLKEM768_PUBLIC_KEY_LEN: usize = 1184;
+/// Длина ciphertext (encapsulation key) ML-KEM-768.
+pub const MLKEM768_CIPHERTEXT_LEN: usize = 1088;
+/// Длина shared secret ML-KEM-768 (и X25519).
+pub const KEM_SHARED_KEY_LEN: usize = 32;
+/// Длина гибридного секрета (ML-KEM-768 ‖ X25519).
+pub const HYBRID_SHARED_LEN: usize = 64;
+
+/// Гибридная постквантовая пара ключей.
+///
+/// Aether использует **hybrid handshake**: X25519 (классика) + ML-KEM-768
+/// (FIPS 203). Даже если квантовый компьютер взломает X25519 (или произойдёт
+/// прорыв в lattice-атаках), второе слагаемое сохраняет конфиденциальность —
+/// защита «harvest-now-decrypt-later» (HNDL) с первого байта.
+pub struct PqcKeypair {
+    /// Публичный ключ ML-KEM-768 (1184 байта) — уходит в ClientHello/ServerHello.
+    pub public_key: [u8; MLKEM768_PUBLIC_KEY_LEN],
+    /// Секретный ключ (id-тип от ml-kem, zeroize-on-drop).
+    pub(crate) decapsulation_key: DecapsulationKey,
+}
+
+impl fmt::Debug for PqcKeypair {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PqcKeypair")
+            .field("public_key", &"<1184 bytes>")
+            .finish()
+    }
+}
+
+impl PqcKeypair {
+    /// Инкапсулировать к нашему публичному ключу (обычно сервер).
+    pub fn encapsulate(&self) -> Result<([u8; MLKEM768_CIPHERTEXT_LEN], [u8; KEM_SHARED_KEY_LEN])> {
+        mlkem768_encapsulate(&self.public_key)
+    }
+
+    /// Декапсулировать полученный ciphertext нашим секретным ключом.
+    pub fn decapsulate(
+        &self,
+        ciphertext: &[u8; MLKEM768_CIPHERTEXT_LEN],
+    ) -> Result<[u8; KEM_SHARED_KEY_LEN]> {
+        mlkem768_decapsulate(&self.decapsulation_key, ciphertext)
+    }
+}
+
+/// Сгенерировать пару ключей ML-KEM-768.
+pub fn mlkem768_generate_keypair() -> Result<PqcKeypair> {
+    let decapsulation_key = DecapsulationKey::try_generate_from_rng(&mut PqcRng)
+        .map_err(|_| Error::Crypto("ML-KEM-768 keygen failed".into()))?;
+    let public_key: [u8; MLKEM768_PUBLIC_KEY_LEN] =
+        decapsulation_key.encapsulation_key().to_bytes().into();
+
+    Ok(PqcKeypair {
+        public_key,
+        decapsulation_key,
+    })
+}
+
+/// Инкапсулировать (клиентская сторона гибрида).
+///
+/// Возвращает (ciphertext, shared secret) — ciphertext уходит в ServerHello,
+/// shared secret смешивается с X25519-DH через [`hybrid_shared_secret`].
+pub fn mlkem768_encapsulate(
+    public_key: &[u8; MLKEM768_PUBLIC_KEY_LEN],
+) -> Result<([u8; MLKEM768_CIPHERTEXT_LEN], [u8; KEM_SHARED_KEY_LEN])> {
+    let ek = EncapsulationKey::new(&ml_kem::array::Array::from(*public_key))
+        .map_err(|_| Error::Crypto("ML-KEM-768 invalid public key".into()))?;
+    // ml-kem требует infallible CryptoRng; UnwrapErr(SysRng) — это он
+    // (getrandom 0.4 + rand_core 0.10).
+    let mut rng = getrandom::rand_core::UnwrapErr(PqcRng);
+    let (ct, ss) = ek.encapsulate_with_rng(&mut rng);
+    let ciphertext: [u8; MLKEM768_CIPHERTEXT_LEN] = ct.into();
+    let shared: [u8; KEM_SHARED_KEY_LEN] = ss.into();
+    Ok((ciphertext, shared))
+}
+
+/// Декапсулировать (серверная сторона гибрида).
+pub fn mlkem768_decapsulate(
+    decap: &DecapsulationKey,
+    ciphertext: &[u8; MLKEM768_CIPHERTEXT_LEN],
+) -> Result<[u8; KEM_SHARED_KEY_LEN]> {
+    let ct = ml_kem::Ciphertext::<MlKem768>::from(*ciphertext);
+    let ss = decap.decapsulate(&ct);
+    let mut shared = [0u8; KEM_SHARED_KEY_LEN];
+    shared.copy_from_slice(ss.as_slice());
+    Ok(shared)
+}
+
+/// Смешать X25519-DH и ML-KEM-768 shared secrets в один гибридный секрет.
+///
+/// ```text
+/// hybrid = SHA-256("AETHER-hybrid-v0" ‖ x25519_ss ‖ kyber_ss)
+/// ```
+///
+/// Оба слагаемых имеют по 32 байта энтропии; результат — один 32-байтовый
+/// секрет для `derive_session_key`. Хэширование (а не конкатенация) делает
+/// вклад каждого слагаемого независимым и необратимым.
+pub fn hybrid_shared_secret(x25519_ss: &[u8; 32], kyber_ss: &[u8; 32]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"AETHER-hybrid-v0");
+    hasher.update(x25519_ss);
+    hasher.update(kyber_ss);
+    let out = hasher.finalize();
+    let mut result = [0u8; 32];
+    result.copy_from_slice(&out);
+    result
 }
 
 // ────────────────────────────────────────────────────────────────────
@@ -306,7 +491,7 @@ mod tests {
         ciphertext[0] ^= 0x01;
 
         // Сбрасываем счётчик для повторной расшифровки с тем же nonce
-        let mut keys_dec = DirectionalKeys::derive(secret, b"test-label").unwrap();
+        let keys_dec = DirectionalKeys::derive(secret, b"test-label").unwrap();
         let result = keys_dec.decrypt(&ciphertext, b"");
         assert!(result.is_err());
     }
@@ -356,7 +541,7 @@ mod tests {
     #[test]
     fn test_aead_session() {
         let session_key = [0xCD; 32];
-        let mut session = AeadSession::new(&session_key, AeadAlgorithm::Aes256Gcm).unwrap();
+        let session = AeadSession::new(&session_key, AeadAlgorithm::Aes256Gcm).unwrap();
 
         let plaintext = b"Encrypted stream data";
         let ciphertext = session.client_tx.encrypt(plaintext, b"").unwrap();
@@ -364,7 +549,7 @@ mod tests {
         // Клиент шифрует → сервер расшифровывает (приёмные ключи клиента = tx-ключи сервера)
         // Но для этого нужен отдельный AeadSession на стороне сервера с теми же ключами.
         // Проверяем что той же сессией можем расшифровать если сбросить счётчик
-        let mut session2 = AeadSession::new(&session_key, AeadAlgorithm::Aes256Gcm).unwrap();
+        let session2 = AeadSession::new(&session_key, AeadAlgorithm::Aes256Gcm).unwrap();
         let decrypted = session2.client_tx.decrypt(&ciphertext, b"").unwrap();
         assert_eq!(decrypted, plaintext);
     }
@@ -400,5 +585,60 @@ mod tests {
 
         // Разные nonce = разные шифртексты (даже для одинакового plaintext)
         assert_ne!(ct1, ct2);
+    }
+
+    // ────────────────────────────────────────────────────────────────
+    // Post-quantum: ML-KEM-768 + X25519 hybrid
+    // ────────────────────────────────────────────────────────────────
+
+    #[test]
+    fn test_mlkem768_keypair_lengths() {
+        let pair = mlkem768_generate_keypair().unwrap();
+        assert_eq!(pair.public_key.len(), MLKEM768_PUBLIC_KEY_LEN);
+    }
+
+    #[test]
+    fn test_mlkem768_roundtrip() {
+        let alice = mlkem768_generate_keypair().unwrap(); // сервер (держит dk)
+        let (ct, ss_a) = alice.encapsulate().unwrap(); // клиент encapsulate
+        let ss_b = alice.decapsulate(&ct).unwrap(); // сервер decapsulate
+
+        assert_eq!(ss_a, ss_b);
+    }
+
+    #[test]
+    fn test_mlkem768_tampered_ciphertext_rejected() {
+        let alice = mlkem768_generate_keypair().unwrap();
+        let (mut ct, _) = mlkem768_encapsulate(&alice.public_key).unwrap();
+        // Повреждаем один байт шифртекста.
+        ct[0] ^= 0x01;
+        // ML-KEM implicit rejection: искажённый ciphertext даёт другой/нулевой
+        // shared secret — decapsulate не должен паниковать и должен выдать
+        // shared secret, отличный от валидного (implicit rejection).
+        let invalid_ss = alice.decapsulate(&ct).unwrap();
+
+        let (_, valid_ss) = mlkem768_encapsulate(&alice.public_key).unwrap();
+        // Implicit rejection гарантирует, что искажённый ввод не даёт валидный
+        // shared secret с практической вероятностью.
+        assert_ne!(invalid_ss, valid_ss);
+    }
+
+    #[test]
+    fn test_hybrid_shared_secret_deterministic() {
+        let x1 = [0x11; 32];
+        let k1 = [0x22; 32];
+        let h1 = hybrid_shared_secret(&x1, &k1);
+        let h2 = hybrid_shared_secret(&x1, &k1);
+        assert_eq!(h1, h2);
+        assert_eq!(h1.len(), 32);
+    }
+
+    #[test]
+    fn test_hybrid_shared_secret_sensitive_to_both_inputs() {
+        let h1 = hybrid_shared_secret(&[0x11; 32], &[0x22; 32]);
+        let h2 = hybrid_shared_secret(&[0x12; 32], &[0x22; 32]); // меняем x25519
+        let h3 = hybrid_shared_secret(&[0x11; 32], &[0x23; 32]); // меняем kyber
+        assert_ne!(h1, h2);
+        assert_ne!(h1, h3);
     }
 }

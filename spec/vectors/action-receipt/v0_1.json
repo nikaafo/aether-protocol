@@ -1,0 +1,52 @@
+{
+  "description": "Conformance vector v0.1: canonical form and sha256 over the receipt without issued_at",
+  "receipt": {
+    "spec": "aether-action-receipt/0.1",
+    "task_id": 42,
+    "action_id": "act-1042",
+    "actor": {
+      "agent": "refund-agent",
+      "org": "acme"
+    },
+    "intent": {
+      "action": "issue_credit",
+      "target": "order-778",
+      "amount_cents": 42000,
+      "effect": "irreversible",
+      "basis": [
+        "ticket:TCK-4412",
+        "order:ORD-778"
+      ],
+      "idempotency_key": "key-credit-778"
+    },
+    "policy": {
+      "id": "refunds-limit-v3",
+      "version": "v3",
+      "verdict": "allow",
+      "rule": "within auto-approve limit $500.00"
+    },
+    "journal": [
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Sent",
+        "reason": "decision=Keep, channel loss 0%"
+      },
+      {
+        "agent": 1,
+        "attempt": 1,
+        "status": "Acknowledged",
+        "reason": "received from agent 0"
+      },
+      {
+        "agent": 2,
+        "attempt": 2,
+        "status": "Executed",
+        "reason": "credit issued in Stripe"
+      }
+    ],
+    "issued_at": "2026-11-09T09:41:03Z"
+  },
+  "canonical": "{\"action_id\":\"act-1042\",\"actor\":{\"agent\":\"refund-agent\",\"org\":\"acme\"},\"intent\":{\"action\":\"issue_credit\",\"amount_cents\":42000,\"basis\":[\"ticket:TCK-4412\",\"order:ORD-778\"],\"effect\":\"irreversible\",\"idempotency_key\":\"key-credit-778\",\"target\":\"order-778\"},\"journal\":[{\"agent\":0,\"attempt\":1,\"reason\":\"decision=Keep, channel loss 0%\",\"status\":\"Sent\"},{\"agent\":1,\"attempt\":1,\"reason\":\"received from agent 0\",\"status\":\"Acknowledged\"},{\"agent\":2,\"attempt\":2,\"reason\":\"credit issued in Stripe\",\"status\":\"Executed\"}],\"policy\":{\"id\":\"refunds-limit-v3\",\"rule\":\"within auto-approve limit $500.00\",\"verdict\":\"allow\",\"version\":\"v3\"},\"spec\":\"aether-action-receipt/0.1\",\"task_id\":42}",
+  "sha256": "51d7f93065673a98f7125eab44ff9fca521473ed74ff8255e83b2304e439b6c0"
+}

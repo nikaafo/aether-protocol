@@ -1,0 +1,62 @@
+{
+  "description": "Conformance vector v0.1 #4 — vendor payment whose MODEL was governed too: the route (claude-sonnet-4 on bedrock-eu, agentic CoS) passed the policy caps and is recorded in ext.routing, so the receipt states why the request went to that model and not to a cheaper one.",
+  "receipt": {
+    "spec": "aether-action-receipt/0.1",
+    "task_id": 11,
+    "action_id": "act-3311",
+    "actor": {
+      "agent": "ap-agent",
+      "org": "northwind-field"
+    },
+    "intent": {
+      "action": "approve_payment",
+      "target": "invoice-INV-7781",
+      "amount_cents": 480000,
+      "effect": "irreversible",
+      "basis": [
+        "invoice:INV-7781",
+        "contract:CTR-2210"
+      ],
+      "idempotency_key": "key-payment-7781"
+    },
+    "policy": {
+      "id": "ap-approval-v5",
+      "version": "v5",
+      "verdict": "allow",
+      "rule": "payments above $10,000 require dual approval"
+    },
+    "journal": [
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Sent",
+        "reason": "decision=allow, contract matched"
+      },
+      {
+        "agent": 1,
+        "attempt": 1,
+        "status": "Acknowledged",
+        "reason": "received from agent 0"
+      },
+      {
+        "agent": 2,
+        "attempt": 1,
+        "status": "Executed",
+        "reason": "payment released in ERP"
+      }
+    ],
+    "issued_at": "2026-11-11T09:41:00Z",
+    "ext": {
+      "routing": {
+        "model": "claude-sonnet-4",
+        "provider": "bedrock-eu",
+        "cos": "agentic",
+        "budget_ms": 800,
+        "cost_1m_cents": 900,
+        "rule": "model 'claude-sonnet-4' is allowed by ap-approval-v5 (v5); cost $9.00 within the $10.00 cap; budget 800 ms within the 800 ms ceiling"
+      }
+    }
+  },
+  "canonical": "{\"action_id\":\"act-3311\",\"actor\":{\"agent\":\"ap-agent\",\"org\":\"northwind-field\"},\"ext\":{\"routing\":{\"budget_ms\":800,\"cos\":\"agentic\",\"cost_1m_cents\":900,\"model\":\"claude-sonnet-4\",\"provider\":\"bedrock-eu\",\"rule\":\"model 'claude-sonnet-4' is allowed by ap-approval-v5 (v5); cost $9.00 within the $10.00 cap; budget 800 ms within the 800 ms ceiling\"}},\"intent\":{\"action\":\"approve_payment\",\"amount_cents\":480000,\"basis\":[\"invoice:INV-7781\",\"contract:CTR-2210\"],\"effect\":\"irreversible\",\"idempotency_key\":\"key-payment-7781\",\"target\":\"invoice-INV-7781\"},\"journal\":[{\"agent\":0,\"attempt\":1,\"reason\":\"decision=allow, contract matched\",\"status\":\"Sent\"},{\"agent\":1,\"attempt\":1,\"reason\":\"received from agent 0\",\"status\":\"Acknowledged\"},{\"agent\":2,\"attempt\":1,\"reason\":\"payment released in ERP\",\"status\":\"Executed\"}],\"policy\":{\"id\":\"ap-approval-v5\",\"rule\":\"payments above $10,000 require dual approval\",\"verdict\":\"allow\",\"version\":\"v5\"},\"spec\":\"aether-action-receipt/0.1\",\"task_id\":11}",
+  "sha256": "f7f4420691854900fb9559bffa595225685da85e869216ee9d46fd1ccc97351b"
+}

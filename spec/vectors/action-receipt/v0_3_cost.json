@@ -1,0 +1,75 @@
+{
+  "description": "v0.3 action with cost block sourced from a provider invoice",
+  "receipt": {
+    "spec": "aether-action-receipt/0.3",
+    "task_id": 42,
+    "action_id": "act-3042",
+    "actor": {
+      "agent": "refund-agent",
+      "org": "acme"
+    },
+    "intent": {
+      "action": "issue_credit",
+      "target": "order-778",
+      "amount_cents": 42000,
+      "effect": "irreversible",
+      "basis": [
+        "ticket:TCK-4412",
+        "order:ORD-778"
+      ],
+      "idempotency_key": "key-credit-778"
+    },
+    "policy": {
+      "id": "refunds-limit-v3",
+      "version": "v3",
+      "verdict": "allow",
+      "rule": "within auto-approve limit $500.00"
+    },
+    "journal": [
+      {
+        "agent": 0,
+        "attempt": 1,
+        "status": "Sent",
+        "reason": "intent recorded, allow"
+      },
+      {
+        "agent": 2,
+        "attempt": 2,
+        "status": "Executed",
+        "reason": "credit issued in Stripe"
+      }
+    ],
+    "issued_at": "2026-11-23T10:02:11Z",
+    "ext": {
+      "routing": {
+        "model": "gpt-5o-mini",
+        "provider": "openai",
+        "cos": "interactive",
+        "budget_ms": 400,
+        "cost_1m_cents": 300,
+        "rule": "model 'gpt-5o-mini' is allowed by refunds-limit-v3 (v3)"
+      },
+      "cost": {
+        "tokens": {
+          "input": 184000,
+          "output": 32000,
+          "cached_input": 0,
+          "reasoning": 0
+        },
+        "prices": {
+          "in_1m_cents": 15,
+          "out_1m_cents": 60,
+          "declared_1m_cents": 300
+        },
+        "computed_cents": 5,
+        "invoice_cents": 6,
+        "variance_cents": -1,
+        "currency": "USD",
+        "source": "provider_invoice",
+        "invoice_ref": "sha256:fb5db87af3e7e02e2b00ec09b7531fddfe82215563248b02ab5df5dfe0f94771"
+      }
+    }
+  },
+  "canonical": "{\"action_id\":\"act-3042\",\"actor\":{\"agent\":\"refund-agent\",\"org\":\"acme\"},\"ext\":{\"cost\":{\"computed_cents\":5,\"currency\":\"USD\",\"invoice_cents\":6,\"invoice_ref\":\"sha256:fb5db87af3e7e02e2b00ec09b7531fddfe82215563248b02ab5df5dfe0f94771\",\"prices\":{\"declared_1m_cents\":300,\"in_1m_cents\":15,\"out_1m_cents\":60},\"source\":\"provider_invoice\",\"tokens\":{\"cached_input\":0,\"input\":184000,\"output\":32000,\"reasoning\":0},\"variance_cents\":-1},\"routing\":{\"budget_ms\":400,\"cos\":\"interactive\",\"cost_1m_cents\":300,\"model\":\"gpt-5o-mini\",\"provider\":\"openai\",\"rule\":\"model 'gpt-5o-mini' is allowed by refunds-limit-v3 (v3)\"}},\"intent\":{\"action\":\"issue_credit\",\"amount_cents\":42000,\"basis\":[\"ticket:TCK-4412\",\"order:ORD-778\"],\"effect\":\"irreversible\",\"idempotency_key\":\"key-credit-778\",\"target\":\"order-778\"},\"journal\":[{\"agent\":0,\"attempt\":1,\"reason\":\"intent recorded, allow\",\"status\":\"Sent\"},{\"agent\":2,\"attempt\":2,\"reason\":\"credit issued in Stripe\",\"status\":\"Executed\"}],\"policy\":{\"id\":\"refunds-limit-v3\",\"rule\":\"within auto-approve limit $500.00\",\"verdict\":\"allow\",\"version\":\"v3\"},\"spec\":\"aether-action-receipt/0.3\",\"task_id\":42}",
+  "sha256": "ad618ca1358ebcdb2ea21faf2eb413d125f44a3f3aa8cca634e659c43e244c44"
+}

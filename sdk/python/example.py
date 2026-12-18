@@ -1,0 +1,10 @@
+from aether_sdk.plans import Plan, PlanCode, PlanManager
+plan = Plan(PlanCode.PRO, "Pro", 50000000, 4900, {"sla": True}, {"projects": 5})
+manager = PlanManager(plan)
+manager.record_tokens(12500000)
+print("plan", manager.plan.code)
+print("used", manager.usage.used_tokens)
+print("remaining", manager.usage.remaining)
+print("over quota", manager.usage.over_quota)
+print("sla", manager.has_feature("sla"))
+print("project limit", manager.limit("projects"))

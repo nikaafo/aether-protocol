@@ -14,6 +14,9 @@ pub enum Error {
     FlowControl(String),
     /// Таймаут соединения или операции
     Timeout(String),
+    /// Соединение «молча» потеряно: пир не ответил (idle timeout) —
+    /// отличаем от обычного `Timeout` для инициализации reconnect/backoff.
+    ConnectionLost(String),
     /// Несовместимая версия протокола
     VersionNegotiation(String),
     /// Соединение закрыто (нормально или с ошибкой)
@@ -26,6 +29,13 @@ pub enum Error {
     InvalidState(String),
     /// Превышен максимальный размер пакета
     PacketTooLarge { size: usize, max: usize },
+    /// Недостаточно символов для erasure-декодирования (Модуль 1, Aether-RS)
+    ErasureInsufficient {
+        /// Сколько уникальных символов получено
+        available: usize,
+        /// Сколько требовалось (K)
+        required: usize,
+    },
     /// Внутренняя ошибка (не должно случаться)
     Internal(String),
 }
@@ -93,6 +103,7 @@ impl fmt::Display for Error {
             Self::Crypto(msg) => write!(f, "Crypto error: {}", msg),
             Self::FlowControl(msg) => write!(f, "Flow control: {}", msg),
             Self::Timeout(msg) => write!(f, "Timeout: {}", msg),
+            Self::ConnectionLost(msg) => write!(f, "Connection lost (idle timeout): {}", msg),
             Self::VersionNegotiation(msg) => write!(f, "Version negotiation: {}", msg),
             Self::ConnectionClosed(code, msg) => {
                 write!(f, "Connection closed ({:?}): {}", code, msg)
@@ -102,6 +113,16 @@ impl fmt::Display for Error {
             Self::InvalidState(msg) => write!(f, "Invalid state: {}", msg),
             Self::PacketTooLarge { size, max } => {
                 write!(f, "Packet too large: {} bytes (max {})", size, max)
+            }
+            Self::ErasureInsufficient {
+                available,
+                required,
+            } => {
+                write!(
+                    f,
+                    "Erasure decode insufficient: {} symbols available, {} required",
+                    available, required
+                )
             }
             Self::Internal(msg) => write!(f, "Internal error: {}", msg),
         }

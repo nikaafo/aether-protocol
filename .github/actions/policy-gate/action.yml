@@ -1,0 +1,118 @@
+name: Aether policy gate
+description: >-
+  Policy-as-code gate for agent actions: lint the policy, replay historical
+  actions against the candidate rule set, and verify the action receipts the
+  pipeline produced. No dependencies — the gate is a single standard-library
+  Python file shipped in this repository.
+author: Aether Protocol
+
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  policy:
+    description: Path to the policy JSON document (aether-control `Policy` shape)
+    required: true
+  cases:
+    description: Path to a JSONL file of historical actions to replay (empty = skip)
+    required: false
+    default: ""
+  receipts:
+    description: Path to a receipt file or directory to verify (empty = skip)
+    required: false
+    default: ""
+  max-breaking:
+    description: How many historically executed actions may become blocked without a waiver
+    required: false
+    default: "0"
+  shadow:
+    description: Report only — never fail the job (used by the five shadow pilots)
+    required: false
+    default: "false"
+  require-signature:
+    description: Fail when a receipt carries no signature, or its signature does not verify (requires public-key)
+    required: false
+    default: "false"
+  public-key:
+    description: Ed25519 public key of the receipt issuer (64 hex chars). Required when receipts carry signatures — the gate refuses to pass a signature it cannot check
+    required: false
+    default: ""
+  python:
+    description: Python interpreter to run the gate
+    required: false
+    default: python3
+
+outputs:
+  breaking:
+    description: Unwaived behaviour changes found by the replay
+    value: ${{ steps.replay.outputs.breaking }}
+  gate:
+    description: pass, fail, or shadow (nothing to fail on)
+    value: ${{ steps.verdict.outputs.gate }}
+
+runs:
+  using: composite
+  steps:
+    - name: Lint the policy
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        "${{ inputs.python }}" "$root/scripts/aether_policy_gate.py" \
+          lint --policy "${{ inputs.policy }}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+    - name: Replay historical actions
+      id: replay
+      if: inputs.cases != ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        gate="$root/scripts/aether_policy_gate.py"
+        report="${RUNNER_TEMP:-/tmp}/aether-policy-report.json"
+        args=(replay
+              --policy "${{ inputs.policy }}"
+              --cases "${{ inputs.cases }}"
+              --max-breaking "${{ inputs.max-breaking }}"
+              --report "$report"
+              --github-annotations)
+        if [ "${{ inputs.shadow }}" = "true" ]; then args+=(--shadow); fi
+
+        set +e
+        output=$("${{ inputs.python }}" "$gate" "${args[@]}")
+        status=$?
+        set -e
+        printf '%s\n' "$output" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+        breaking=$(printf '%s\n' "$output" | sed -n 's/.*breaking: \([0-9]*\).*/\1/p' | head -1)
+        echo "breaking=${breaking:-0}" >> "$GITHUB_OUTPUT"
+        exit "$status"
+
+    - name: Verify action receipts
+      if: inputs.receipts != ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$(cd "$GITHUB_ACTION_PATH/../../.." && pwd)"
+        args=(receipts
+              --receipts "${{ inputs.receipts }}"
+              --policy "${{ inputs.policy }}"
+              --github-annotations)
+        if [ "${{ inputs.require-signature }}" = "true" ]; then args+=(--require-signature); fi
+        if [ -n "${{ inputs.public-key }}" ]; then args+=(--public-key "${{ inputs.public-key }}"); fi
+        "${{ inputs.python }}" "$root/scripts/aether_policy_gate.py" "${args[@]}" \
+          | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+    - name: Collect the verdict
+      id: verdict
+      if: always()
+      shell: bash
+      run: |
+        if [ "${{ job.status }}" = "success" ]; then
+          echo "gate=pass" >> "$GITHUB_OUTPUT"
+        elif [ "${{ inputs.shadow }}" = "true" ]; then
+          echo "gate=shadow" >> "$GITHUB_OUTPUT"
+        else
+          echo "gate=fail" >> "$GITHUB_OUTPUT"
+        fi

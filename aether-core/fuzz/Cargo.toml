@@ -1,0 +1,37 @@
+[package]
+name = "aether-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+# Отдельный workspace-root: fuzz-крейт не должен наследовать корневую
+# workspace репозитория (иначе Cargo отказывается его собирать).
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+aether-core = { path = ".." }
+
+[[bin]]
+name = "framing_decode"
+path = "fuzz_targets/framing_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "handshake_extensions"
+path = "fuzz_targets/handshake_extensions.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "realtime_segments"
+path = "fuzz_targets/realtime_segments.rs"
+test = false
+doc = false
+bench = false

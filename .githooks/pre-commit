@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Локальный гейт против секретов в коммите.
+#
+# Установка (один раз, на клон):
+#   git config core.hooksPath .githooks
+#
+# Без gitleaks хук не блокирует работу (чтобы не ломать окружение), но
+# предупреждает: `brew install gitleaks` / `go install github.com/gitleaks/gitleaks/v8@latest`.
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks не установлен — секреты не проверены" >&2
+  exit 0
+fi
+
+gitleaks git --staged --redact --no-banner --exit-code 1

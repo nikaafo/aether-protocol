@@ -10,30 +10,310 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-and-test:
+  lint:
+    name: Format & Clippy (hard gate)
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          channel: "1.97.1"
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: rustfmt
+        run: cargo fmt --all --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Secret guard (.env.example без боевых ключей)
+        run: |
+          set -e
+          # Реальные ключи не должны попадать в примеры конфигов (историю не чистит).
+          if grep -nE '(pza_|sk-)[A-Za-z0-9_-]{16,}' .env.example; then
+            echo "::error::.env.example содержит похожий на боевой ключ — уберите и ротируйте его"
+            exit 1
+          fi
 
-    - name: Install Rust
-      uses: dtolnay/rust-toolchain@stable
-      with:
-        components: clippy, rustfmt
+  test:
+    name: Tests (full workspace incl. integration)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          channel: "1.97.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: Build all targets
+        run: cargo build --workspace --all-targets
+      - name: Tests (unit + integration + doc)
+        run: cargo test --workspace
+      # Fail-closed по умолчанию: без auth control plane не имеет права слушать
+      # ничего, кроме loopback. Тест-гейт на реальном бинаре, не на юнит-моке.
+      - name: Control plane fail-closed (auth=none запрещён на 0.0.0.0)
+        run: |
+          set -euo pipefail
+          if CONTROL_ADDR=0.0.0.0:18081 ./target/debug/aether-control; then
+            echo "::error::aether-control стартовал с auth=none на 0.0.0.0 — гарантия обходится"
+            exit 1
+          fi
+          echo "OK: старт вне loopback без auth отклонён"
+      - name: Control plane auth enabled (anon → 401, key → 200)
+        run: |
+          set -euo pipefail
+          CONTROL_ADDR=127.0.0.1:18082 \
+          CONTROL_AUTH_MODE=apikey \
+          CONTROL_API_KEYS='{"sk-control-ci-0123456789":"org_acme"}' \
+            ./target/debug/aether-control >/tmp/control.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18082/health >/dev/null 2>&1; then break; fi
+            sleep 0.5
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18082/v1/actions)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' \
+            -H 'Authorization: Bearer sk-control-ci-0123456789' \
+            http://127.0.0.1:18082/v1/actions)" = "200"
+          # AuthZEN: discovery публичен, тело ошибки — строка, deny — это 200 decision=false.
+          test "$(curl -s -o /dev/null -w '%{http_code}' \
+            http://127.0.0.1:18082/.well-known/authzen-configuration)" = "200"
+          test "$(curl -s -o /dev/null -w '%{content_type}' -X POST \
+            -H 'content-type: application/json' -d '{}' \
+            http://127.0.0.1:18082/access/v1/evaluation)" = "text/plain; charset=utf-8"
+          case "$(curl -s -X POST -H 'content-type: application/json' \
+            -H 'Authorization: Bearer sk-control-ci-0123456789' \
+            -d '{"subject":{"id":"refund-agent"},"action":{"name":"issue_credit","properties":{"amount_cents":250000}},"resource":{"id":"order-ci"}}' \
+            http://127.0.0.1:18082/access/v1/evaluation)" in
+            *'"decision":false'*) ;;
+            *) echo "::error::AuthZEN deny должен быть 200 с decision=false"; exit 1 ;;
+          esac
+          pkill -f 'target/debug/aether-control' || true
+          echo "OK: анонимный запрос отклонён, запрос с ключом принят"
+          echo "OK: AuthZEN discovery, строковая ошибка и deny=200"
+      # Второй потребитель адаптера: COAZ-MCP guard — настоящий PEP, а не curl.
+      # in-policy refund → allow (exit 0); refund выше hard cap → deny (exit 1).
+      - name: COAZ-MCP guard against the real PDP (allow + deny)
+        run: |
+          set -euo pipefail
+          CONTROL_ADDR=127.0.0.1:18084 \
+          CONTROL_AUTH_MODE=apikey \
+          CONTROL_API_KEYS='{"sk-control-ci-0123456789":"org_acme"}' \
+            ./target/debug/aether-control >/tmp/control-coaz.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18084/health >/dev/null 2>&1; then break; fi
+            sleep 0.5
+          done
+          guard() {
+            python3 examples/mcp-guard/mcp_guard.py --pdp http://127.0.0.1:18084 \
+              --api-key sk-control-ci-0123456789 \
+              --token examples/mcp-guard/fixtures/token.json \
+              --tools examples/mcp-guard/fixtures/tools.json \
+              --message "examples/mcp-guard/fixtures/$1"
+          }
+          guard tools_call_refund.json
+          if guard tools_call_refund_over_cap.json; then
+            echo "::error::refund выше hard cap должен быть отклонён"
+            exit 1
+          fi
+          pkill -f 'target/debug/aether-control' || true
+          echo "OK: COAZ-MCP guard разрешил in-policy и отклонил over-cap"
+      # Полный цикл «агент вроде Cline»: declare → verdict → execute → receipt
+      # плюс четыре попытки обойти гарантию (401/403/413/429/deny/duplicate).
+      # Скрипт сам поднимает бинарь на свободных портах и гасит его за собой;
+      # receipt проверяется независимой реализацией — sdk/python.
+      - name: Agent smoke (гостевой агент + обход гарантии, 39 утверждений)
+        run: python3 scripts/agent-smoke.py
+      - name: Conformance gate (wire vectors V1–V4, V8)
+        run: |
+          set -e
+          # Golden vectors — любое изменение wire-формата без обновления эталона упадёт.
+          cargo test -p aether-core --test interop_vectors
+          # Conformance API — реестр V0_1 согласован и не допускает подмены.
+          cargo test -p aether-core --test conformance_api
+          # Action receipt: Rust-верификатор воспроизводит все векторы из spec/vectors/action-receipt.
+          cargo test -p aether-control --test receipt_vectors
+          # Policy replay: Python-гейт и Rust-движок сверяются по одному golden-набору
+          # (examples/policy-gate/replay.jsonl) — расхождение семантики ломает сборку.
+          cargo test -p aether-control --test policy_replay
 
-    - name: Cache dependencies
-      uses: Swatinem/rust-cache@v2
+  specs:
+    name: Spec well-formedness (IETF drafts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: XML lint
+        run: |
+          set -e
+          for f in spec/*.xml; do
+            xmllint --noout "$f"
+            echo "OK: $f"
+          done
 
-    - name: Check formatting
-      run: cargo fmt --check
-      continue-on-error: true
+  # ─── Action receipt: три реализации проходят одни и те же векторы ──────────
+  # Метрика продукта: «Python/TS верификаторы проходят вектор». Здесь это гейт:
+  # Rust (aether-control), Python (sdk/python) и TypeScript (sdk/typescript)
+  # обязаны выдать байт-в-байт одинаковый canonical form и sha256.
+  conformance:
+    name: Action receipt conformance (Rust + Python + TypeScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python verifier — conformance vectors
+        run: python3 sdk/python/tests/test_receipt.py
+      - name: Python verifier — CLI on the example receipts
+        run: |
+          set -euo pipefail
+          PYTHONPATH=sdk/python python3 -m aether_sdk.receipt vectors
+          # Примеры подписаны демо-ключом: проверяем подпись, а не только digest.
+          PYTHONPATH=sdk/python python3 -m aether_sdk.receipt verify examples/policy-gate/receipts \
+            --require-signature \
+            --public-key 66dab217a3ebf510eab576e25405499c70beb64bfe1ab526e0c348fe13f2b9e3
+      - name: Policy gate self-tests
+        run: python3 scripts/tests/test_policy_gate.py
+      - name: COAZ-MCP guard + OTel mapping (unit)
+        run: |
+          python3 examples/mcp-guard/test_mcp_guard.py
+          python3 sdk/python/tests/test_otel.py
+      # The policy-from-replay fixture must not drift from its generator.
+      - name: Policy-synth fixture (generator drift)
+        run: python3 examples/policy-synth/generate.py --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: sdk/typescript/package-lock.json
+      # Строгий typecheck — отдельный гейт: он ловит то, что тесты не покрывают
+      # (именно так нашёлся `ReferenceError: chr is not defined` в streaming.ts).
+      - name: TypeScript SDK — strict typecheck (tsc --noEmit)
+        working-directory: sdk/typescript
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run typecheck
+      - name: TypeScript verifier — conformance vectors + SSE client
+        working-directory: sdk/typescript
+        run: npm test
 
-    - name: Build
-      run: cargo build --release --workspace
+  # Часть 2, P7: «купил и пользуешься» — живой edge за пределами одной машины.
+  # Два хоста (контейнера) на изолированной bridge-сети: настоящий TCP между
+  # машинами, никакого loopback. Двусторонняя проверка сети:
+  #   client-host --GET/POST--> edge-host     (health, metrics, SSE)
+  #   edge-host   --upstream--> client-host   (SSE mock upstream на :9320)
+  # Контейнеры = два host-стека: трафик идёт через docker bridge. Это
+  # детерминированный CI-эквивалент «двух VM» — без туннелей и таймаутов.
+  edge-cross-host:
+    name: Edge cross-host (2 hosts, TCP through bridge)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production edge image
+        run: docker build -f infra/Dockerfile -t aether:edge .
+      - name: Cross-host smoke — two containers, real TCP over bridge
+        run: |
+          set -euo pipefail
+          docker network create edge-net
 
-    - name: Run tests
-      run: cargo test --lib --workspace
+          # Хост 2 (client): поднимаем раньше — на нём живёт upstream,
+          # к которому edge обращается при обработке запроса.
+          docker run -d --name client-host --network edge-net \
+            -v "$PWD":/work \
+            -e EDGE_URL=http://edge-host:9000 \
+            python:3.12-slim python3 /work/.github/scripts/cross_host_client.py
 
-    - name: Clippy
-      run: cargo clippy --workspace -- -D warnings
-      continue-on-error: true
+          # Хост 1 (edge): aether-edge, upstream указывает на client-host.
+          docker run -d --name edge-host --network edge-net \
+            -e EDGE_LISTEN=0.0.0.0:9000 \
+            -e EDGE_MODELS='[{"id":"m1","price_per_1m_tokens_usd":1.0,"cos":"interactive","budget_ms":200}]' \
+            -e EDGE_MODEL_DEFAULT=m1 \
+            -e LLM_BASE_URL=http://client-host:9320 \
+            -e LLM_API_KEY=sk-cross-host-test \
+            -e LLM_PROVIDER=openai \
+            -e LLM_MODEL=default-model \
+            aether:edge
+
+          # Ждём результат client-host (exit-код клиента = результат проверки).
+          if ! docker wait client-host; then
+            echo "=== client-host failed; logs: ==="
+            docker logs client-host 2>&1 | tail -60
+            echo "=== edge-host logs: ==="
+            docker logs edge-host 2>&1 | tail -40
+            docker rm -f client-host edge-host >/dev/null 2>&1 || true
+            docker network rm edge-net >/dev/null 2>&1 || true
+            exit 1
+          fi
+          echo "=== edge-host logs (tail) ==="
+          docker logs edge-host 2>&1 | tail -20
+          docker rm -f client-host edge-host >/dev/null 2>&1 || true
+          docker network rm edge-net >/dev/null 2>&1 || true
+
+
+  # ─── Control plane on a real Postgres (durable journal, migrations, RLS) ───
+  # The `postgres` feature is not in the default set, so an in-memory run cannot
+  # catch a durable-store regression.
+  control-postgres:
+    name: Control + Postgres (durable journal, migrations, RLS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aether
+          POSTGRES_PASSWORD: aether
+          POSTGRES_DB: aether
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U aether -d aether"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://aether:aether@127.0.0.1:5432/aether
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          channel: "1.97.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests (feature `postgres`)
+        run: cargo test -p aether-control --features postgres --test pg_store -- --test-threads=1
+
+  infra-manifests:
+    name: Infra manifests (dev compose config)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config (dev stack)
+        run: |
+          set -euo pipefail
+          docker compose -f infra/docker-compose.yml config >/dev/null
+          echo "OK: infra/docker-compose.yml"
+
+  # ─── Images are built (no push) so a broken Dockerfile is caught on a PR ───
+  images:
+    name: Images build (control + edge, no push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build control image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/control.Dockerfile
+          push: false
+          cache-from: type=gha,scope=control
+          cache-to: type=gha,mode=max,scope=control
+      - name: Build edge image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infra/Dockerfile
+          push: false
+          cache-from: type=gha,scope=edge
+          cache-to: type=gha,mode=max,scope=edge

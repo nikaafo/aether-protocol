@@ -1,0 +1,122 @@
+name: Policy gate
+
+# The CI/CD entry point for dev teams: "policy as code" for agent actions.
+#
+# Runs in this repository (self-test with the example fixtures) and can be
+# called from another repository:
+#
+#   jobs:
+#     aether:
+#       uses: nikaafo/aether-protocol/.github/workflows/policy-gate.yml@v0.1
+#       with:
+#         policy: policies/refunds.json
+#         cases: policies/replay/refunds.jsonl
+#         receipts: artifacts/receipts
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/aether_policy_gate.py"
+      - "scripts/tests/test_policy_gate.py"
+      - "examples/policy-gate/**"
+      - "sdk/python/**"
+      - "spec/vectors/action-receipt/**"
+      - ".github/actions/policy-gate/**"
+      - ".github/workflows/policy-gate.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "scripts/aether_policy_gate.py"
+      - "scripts/tests/test_policy_gate.py"
+      - "examples/policy-gate/**"
+      - "sdk/python/**"
+      - "spec/vectors/action-receipt/**"
+      - ".github/actions/policy-gate/**"
+      - ".github/workflows/policy-gate.yml"
+  workflow_call:
+    inputs:
+      policy:
+        description: Path to the policy JSON document
+        type: string
+        required: true
+      cases:
+        description: Path to a JSONL file of historical actions
+        type: string
+        required: false
+        default: ""
+      receipts:
+        description: Path to receipts to verify
+        type: string
+        required: false
+        default: ""
+      max-breaking:
+        description: Unwaived behaviour changes the gate tolerates
+        type: string
+        required: false
+        default: "0"
+      shadow:
+        description: Report only, never fail
+        type: string
+        required: false
+        default: "false"
+    outputs:
+      breaking:
+        description: Unwaived behaviour changes
+        value: ${{ jobs.gate.outputs.breaking }}
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Policy lint + replay + receipts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      breaking: ${{ steps.policy-gate.outputs.breaking }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Aether policy gate
+        id: policy-gate
+        uses: ./.github/actions/policy-gate
+        with:
+          policy: ${{ inputs.policy || 'examples/policy-gate/policy.json' }}
+          cases: ${{ inputs.cases || 'examples/policy-gate/replay.jsonl' }}
+          receipts: ${{ inputs.receipts || 'examples/policy-gate/receipts' }}
+          max-breaking: ${{ inputs.max-breaking || '0' }}
+          shadow: ${{ inputs.shadow || 'false' }}
+
+      - name: Upload the replay report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aether-policy-report
+          path: ${{ runner.temp }}/aether-policy-report.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  self-test:
+    name: Gate self-test (17 cases, must have teeth)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Gate unit tests
+        run: python3 scripts/tests/test_policy_gate.py
+      - name: A gate that cannot fail is not a gate
+        run: |
+          set -euo pipefail
+          if python3 scripts/aether_policy_gate.py replay \
+               --policy examples/policy-gate/policy.json \
+               --cases examples/policy-gate/replay.jsonl \
+               --no-exceptions >/dev/null 2>&1; then
+            echo "::error::the gate passed a replay with three unwaived behaviour changes"
+            exit 1
+          fi
+          echo "OK: unwaived behaviour changes fail the gate"

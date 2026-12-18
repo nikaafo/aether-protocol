@@ -1,0 +1,23 @@
+{
+  "name": "@aether/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Aether SDK \u2014 action client, plans, streaming and the Action Receipt verifier",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test src/receipt.test.ts src/streaming.test.ts src/client.test.ts",
+    "test:receipt": "node --experimental-strip-types --test src/receipt.test.ts",
+    "test:streaming": "node --experimental-strip-types --test src/streaming.test.ts",
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run typecheck && npm test",
+    "test:client": "node --experimental-strip-types --test src/client.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3"
+  }
+}
