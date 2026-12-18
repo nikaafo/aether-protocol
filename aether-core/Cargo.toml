@@ -33,7 +33,7 @@ hkdf = "0.12"
 # Core crypto (x25519, ed25519)
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 # static_secrets — детерминированный DH из фиксированного ключа (interop V8).
-x25519-dalek = { version = "2", features = ["static_secrets"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
 # PQC hybrid handshake: ML-KEM-768 (FIPS 203)
 # hazmat — детерминированный `encapsulate_deterministic` для interop-векторов.
 ml-kem = { version = "0.3", features = ["getrandom", "zeroize", "hazmat"] }
