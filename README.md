@@ -10,6 +10,25 @@ Aether**. The verifier is open source, so the check is math, not a promise.
 Apache-2.0. The protocol and the verifier are free forever — an evidence format only the vendor can
 check is not evidence.
 
+## Two calls, one primitive
+
+```text
+POST /v1/actions               -> allow | deny | escalate + rule + policyVersion
+POST /v1/actions/:id/execute   -> exactly once; the idempotency key is burned
+verification                   -> offline: canonical JSON -> SHA-256 -> Ed25519
+```
+
+Five minutes, no account, no card:
+
+```bash
+cargo run --bin aether-control             # 127.0.0.1:8081, in-memory store
+./examples/quickstart/ask.sh               # ask -> approved, execute once, 409 on a second execute
+./examples/sample-receipt/verify.sh        # one receipt verifies, the tampered one fails
+```
+
+There is no model in the decision path: the verdict is a deterministic function of the request and
+the published policy version, which is what makes the receipt reproducible.
+
 ## What is in this repository
 
 | Path | What it is |
@@ -19,7 +38,7 @@ check is not evidence.
 | `aether-control/` | the decision engine: policy, journal, receipts, AuthZEN 1.0 PDP, keyring/JWKS |
 | `sdk/python`, `sdk/typescript` | receipt **verifiers** (the Rust verifier lives in `aether-control`) |
 | `scripts/aether_policy_gate.py` | CI gate: lint a policy, replay history, verify receipts |
-| `examples/` | policy-gate fixture, signed policy bundle, COAZ-MCP guard, no-code recipes |
+| `examples/` | five-minute quickstart (curl, Python, Node), a signed sample receipt plus a tampered one, policy-gate fixture, signed policy bundle, COAZ-MCP guard, no-code recipes |
 | `aether-core`, `aether-relay`, `aether-transfer`, `aether-stream`, `aether-edge` | the L4 transport and its bindings — Apache-2.0, **frozen** |
 
 The boundary between open and commercial code is written down in

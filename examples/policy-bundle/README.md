@@ -8,7 +8,7 @@
 CONTROL_ADDR=127.0.0.1:8081 \
 CONTROL_POLICY_BUNDLE=examples/policy-bundle/bundle.json \
 CONTROL_POLICY_PUBLIC_KEY=66dab217a3ebf510eab576e25405499c70beb64bfe1ab526e0c348fe13f2b9e3 \
-  cargo run -p aether-control
+  cargo run --bin aether-control
 ```
 
 | Файл | Что это |
