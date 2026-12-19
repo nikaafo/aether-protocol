@@ -1,0 +1,24 @@
+{
+  "id": "dispatch-guard-v1",
+  "name": "Field-service dispatch",
+  "scope": "Dispatch agent · scheduling system · technician work orders",
+  "version": "v1",
+  "mode": "enforce",
+  "owner": "Head of Field Ops",
+  "allowedActions": [
+    "dispatch_technician",
+    "reassign_work_order"
+  ],
+  "autoApproveLimitCents": 100000,
+  "hardCapCents": 500000,
+  "forbidIrreversible": false,
+  "forbidDuplicates": true,
+  "rules": [
+    "dispatch_technician and reassign_work_order are permitted",
+    "a dispatch above $1000.00 requires a dispatcher's approval",
+    "a dispatch above $5000.00 is denied outright",
+    "a work order is dispatched once; a replay is denied",
+    "a dispatch must reference a verified ticket and site"
+  ],
+  "updatedAt": "2026-12-19"
+}

@@ -1,0 +1,573 @@
+{
+  "implementation": "aether-sdk-typescript",
+  "version": "0.1.0",
+  "status": "ok",
+  "profiles": [
+    "aether-action-receipt/0.1",
+    "aether-action-receipt/1.0"
+  ],
+  "vectors": {
+    "total": 34,
+    "passed": 34,
+    "failed": 0
+  },
+  "results": [
+    {
+      "vector": "v0_1",
+      "kind": "positive",
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
+    },
+    {
+      "vector": "v0_1_dispatch",
+      "kind": "positive",
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
+    },
+    {
+      "vector": "v0_1_edge_recovery",
+      "kind": "positive",
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
+    },
+    {
+      "vector": "v0_1_routing",
+      "kind": "positive",
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
+    },
+    {
+      "vector": "v0_2",
+      "kind": "positive",
+      "result": "unsupported",
+      "reason": "profile \"aether-action-receipt/0.2\" is not implemented"
+    },
+    {
+      "vector": "v0_2_approval",
+      "kind": "positive",
+      "result": "unsupported",
+      "reason": "profile \"aether-action-receipt/0.2\" is not implemented"
+    },
+    {
+      "vector": "v0_3_cost",
+      "kind": "positive",
+      "result": "unsupported",
+      "reason": "profile \"aether-action-receipt/0.3\" is not implemented"
+    },
+    {
+      "vector": "v0_3_outcome",
+      "kind": "positive",
+      "result": "unsupported",
+      "reason": "profile \"aether-action-receipt/0.3\" is not implemented"
+    },
+    {
+      "vector": "v1_0",
+      "kind": "positive",
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
+    },
+    {
+      "vector": "v1_0_key_hash_only",
+      "kind": "positive",
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
+    },
+    {
+      "vector": "v1_0_minimal",
+      "kind": "positive",
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
+    },
+    {
+      "vector": "v0_1_gateway",
+      "kind": "positive",
+      "result": "unsupported",
+      "reason": "profile \"aether-usage-receipt/0.1\" is not implemented"
+    },
+    {
+      "vector": "v0_1_invoice",
+      "kind": "positive",
+      "result": "unsupported",
+      "reason": "profile \"aether-usage-receipt/0.1\" is not implemented"
+    },
+    {
+      "vector": "v0_1_accepted",
+      "kind": "positive",
+      "result": "unsupported",
+      "reason": "profile \"aether-verification-receipt/0.1\" is not implemented"
+    },
+    {
+      "vector": "v0_1_rejected",
+      "kind": "positive",
+      "result": "unsupported",
+      "reason": "profile \"aether-verification-receipt/0.1\" is not implemented"
+    },
+    {
+      "vector": "neg_digest_mismatch",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_KEY_UNKNOWN",
+        "E_DIGEST_MISMATCH"
+      ],
+      "expected_codes": [
+        "E_DIGEST_MISMATCH"
+      ],
+      "problems": [
+        "E_KEY_UNKNOWN: signature is present but no issuer public key was provided: it cannot be verified offline (pass publicKey)",
+        "E_DIGEST_MISMATCH: digest mismatch: proof.hash=0000000000000000000000000000000000000000000000000000000000000000 recomputed=51d7f93065673a98f7125eab44ff9fca521473ed74ff8255e83b2304e439b6c0 (the receipt changed after issuance)"
+      ]
+    },
+    {
+      "vector": "neg_duplicate_key",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_CANON_DUPLICATE_KEY"
+      ],
+      "expected_codes": [
+        "E_CANON_DUPLICATE_KEY"
+      ]
+    },
+    {
+      "vector": "neg_float_amount",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_CANON_FLOAT"
+      ],
+      "expected_codes": [
+        "E_CANON_FLOAT"
+      ],
+      "problems": [
+        "E_CANON_FLOAT: floating point numbers are invalid in receipts (money is integer cents)"
+      ]
+    },
+    {
+      "vector": "neg_int_range",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_CANON_INT_RANGE",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_CANON_INT_RANGE"
+      ],
+      "problems": [
+        "E_CANON_INT_RANGE: integer outside the safe range ±(2^53 − 1)",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_json_invalid",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_JSON_INVALID"
+      ],
+      "expected_codes": [
+        "E_JSON_INVALID"
+      ]
+    },
+    {
+      "vector": "neg_key_mismatch",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_KEY_MISMATCH",
+        "E_SIG_INVALID"
+      ],
+      "expected_codes": [
+        "E_KEY_MISMATCH"
+      ],
+      "problems": [
+        "E_KEY_MISMATCH: signature.key_id \"neg-key-1\" is not the expected issuer \"someone-else\"",
+        "E_SIG_INVALID: signature does not verify against the issuer public key"
+      ]
+    },
+    {
+      "vector": "neg_key_unknown",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_KEY_UNKNOWN"
+      ],
+      "expected_codes": [
+        "E_KEY_UNKNOWN"
+      ],
+      "problems": [
+        "E_KEY_UNKNOWN: signature is present but no issuer public key was provided: it cannot be verified offline (pass publicKey)"
+      ]
+    },
+    {
+      "vector": "neg_limit_depth",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_LIMIT_DEPTH",
+        "E_JSON_INVALID"
+      ],
+      "expected_codes": [
+        "E_LIMIT_DEPTH"
+      ],
+      "problems": [
+        "E_LIMIT_DEPTH: nesting deeper than 64 levels",
+        "E_JSON_INVALID: receipt MUST be a JSON object"
+      ]
+    },
+    {
+      "vector": "neg_non_ascii_key",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_CANON_NON_ASCII",
+        "E_MEMBER_UNKNOWN",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_CANON_NON_ASCII"
+      ],
+      "problems": [
+        "E_CANON_NON_ASCII: object keys must be ASCII",
+        "E_MEMBER_UNKNOWN: $.intent.сумма is not defined by this profile; put it in `ext`",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_proof_alg",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_KEY_UNKNOWN",
+        "E_PROOF_ALG"
+      ],
+      "expected_codes": [
+        "E_PROOF_ALG"
+      ],
+      "problems": [
+        "E_KEY_UNKNOWN: signature is present but no issuer public key was provided: it cannot be verified offline (pass publicKey)",
+        "E_PROOF_ALG: proof.alg MUST be 'sha256', got \"sha512\""
+      ]
+    },
+    {
+      "vector": "neg_proof_canon",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_KEY_UNKNOWN",
+        "E_PROOF_CANON"
+      ],
+      "expected_codes": [
+        "E_PROOF_CANON"
+      ],
+      "problems": [
+        "E_KEY_UNKNOWN: signature is present but no issuer public key was provided: it cannot be verified offline (pass publicKey)",
+        "E_PROOF_CANON: proof.canon \"evidence-core/2\" is not evidence-core/1"
+      ]
+    },
+    {
+      "vector": "neg_proof_hash_malformed",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_KEY_UNKNOWN",
+        "E_PROOF_HASH"
+      ],
+      "expected_codes": [
+        "E_PROOF_HASH"
+      ],
+      "problems": [
+        "E_KEY_UNKNOWN: signature is present but no issuer public key was provided: it cannot be verified offline (pass publicKey)",
+        "E_PROOF_HASH: proof.hash MUST be 64 hex digits (0x prefix optional)"
+      ]
+    },
+    {
+      "vector": "neg_proof_missing",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_PROOF_MISSING"
+      ],
+      "problems": [
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_sig_alg",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_SIG_ALG"
+      ],
+      "expected_codes": [
+        "E_SIG_ALG"
+      ],
+      "problems": [
+        "E_SIG_ALG: signature.alg MUST be 'ed25519', got \"gost2012-256\""
+      ]
+    },
+    {
+      "vector": "neg_sig_invalid",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_SIG_INVALID"
+      ],
+      "expected_codes": [
+        "E_SIG_INVALID"
+      ],
+      "problems": [
+        "E_SIG_INVALID: signature does not verify against the issuer public key"
+      ]
+    },
+    {
+      "vector": "neg_sig_truncated",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_SIG_INVALID"
+      ],
+      "expected_codes": [
+        "E_SIG_INVALID"
+      ],
+      "problems": [
+        "E_SIG_INVALID: signature.value MUST decode to 64 bytes, got 12"
+      ]
+    },
+    {
+      "vector": "neg_spec_missing",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_SPEC_MISSING",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_SPEC_MISSING"
+      ],
+      "problems": [
+        "E_SPEC_MISSING: a receipt must name its profile in `spec`",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_spec_unknown",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_SPEC_UNSUPPORTED",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_SPEC_UNSUPPORTED"
+      ],
+      "problems": [
+        "E_SPEC_UNSUPPORTED: unsupported spec \"aether-action-receipt/9.9\" (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_unknown_member",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_MEMBER_UNKNOWN"
+      ],
+      "expected_codes": [
+        "E_MEMBER_UNKNOWN"
+      ],
+      "problems": [
+        "E_MEMBER_UNKNOWN: $.zzz is not defined by this profile; put it in `ext`"
+      ]
+    },
+    {
+      "vector": "neg_v1_actor_id",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_ACTOR_ID",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_ACTOR_ID"
+      ],
+      "problems": [
+        "E_ACTOR_ID: actor.agent_id must be a URI",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_v1_actor_method",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_ACTOR_METHOD_UNSUPPORTED",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_ACTOR_METHOD_UNSUPPORTED"
+      ],
+      "problems": [
+        "E_ACTOR_METHOD_UNSUPPORTED: unsupported agent id method \"did:web\"",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_v1_intent_key_hash",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_INTENT_KEY_HASH",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_INTENT_KEY_HASH"
+      ],
+      "problems": [
+        "E_INTENT_KEY_HASH: the idempotency key hash must be 64 hex characters",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_v1_intent_key_missing",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_INTENT_KEY_MISSING",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_INTENT_KEY_MISSING"
+      ],
+      "problems": [
+        "E_INTENT_KEY_MISSING: one of idempotency_key or idempotency_key_sha256 is required",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_v1_links_mismatch",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_LINKS_MISMATCH",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_LINKS_MISMATCH"
+      ],
+      "problems": [
+        "E_LINKS_MISMATCH: a link must be a 64-hex-digit digest of the referenced artifact",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_v1_policy_rule_hash",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_POLICY_RULE_HASH",
+        "E_PROOF_MISSING"
+      ],
+      "expected_codes": [
+        "E_POLICY_RULE_HASH"
+      ],
+      "problems": [
+        "E_POLICY_RULE_HASH: the rule text hash must be 64 hex characters",
+        "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
+      ]
+    },
+    {
+      "vector": "neg_v1_unknown_member",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_MEMBER_UNKNOWN"
+      ],
+      "expected_codes": [
+        "E_MEMBER_UNKNOWN"
+      ],
+      "problems": [
+        "E_MEMBER_UNKNOWN: $.links_extra is not defined by this profile; put it in `ext`"
+      ]
+    },
+    {
+      "vector": "neg_v1_unknown_nested_member",
+      "kind": "negative",
+      "result": "pass",
+      "accepted": false,
+      "expected": false,
+      "codes": [
+        "E_MEMBER_UNKNOWN"
+      ],
+      "expected_codes": [
+        "E_MEMBER_UNKNOWN"
+      ],
+      "problems": [
+        "E_MEMBER_UNKNOWN: $.actor.extra_member is not defined by this profile; put it in `ext`"
+      ]
+    }
+  ]
+}

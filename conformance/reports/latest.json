@@ -1,0 +1,46 @@
+{
+  "spec": "aether-conformance-report/1",
+  "rows": [
+    {
+      "implementation": "evidence-core",
+      "status": "ok",
+      "reason": null,
+      "profiles": [
+        "aether-action-receipt/0.1",
+        "aether-action-receipt/0.2",
+        "aether-action-receipt/0.3",
+        "aether-action-receipt/0.4",
+        "aether-action-receipt/1.0",
+        "aether-usage-receipt/0.1",
+        "aether-verification-receipt/0.1"
+      ],
+      "total": 42,
+      "passed": 42,
+      "failed": 0
+    },
+    {
+      "implementation": "aether-sdk-python",
+      "status": "ok",
+      "reason": null,
+      "profiles": [
+        "aether-action-receipt/0.1",
+        "aether-action-receipt/1.0"
+      ],
+      "total": 34,
+      "passed": 34,
+      "failed": 0
+    },
+    {
+      "implementation": "aether-sdk-typescript",
+      "status": "ok",
+      "reason": null,
+      "profiles": [
+        "aether-action-receipt/0.1",
+        "aether-action-receipt/1.0"
+      ],
+      "total": 34,
+      "passed": 34,
+      "failed": 0
+    }
+  ]
+}

@@ -1,0 +1,471 @@
+{
+  "implementation": "evidence-core",
+  "profiles": [
+    "aether-action-receipt/0.1",
+    "aether-action-receipt/0.2",
+    "aether-action-receipt/0.3",
+    "aether-action-receipt/0.4",
+    "aether-action-receipt/1.0",
+    "aether-usage-receipt/0.1",
+    "aether-verification-receipt/0.1"
+  ],
+  "results": [
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_1"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_1_dispatch"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_1_edge_recovery"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_1_routing"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_2"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_2_approval"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_3_cost"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_3_outcome"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v1_0"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v1_0_key_hash_only"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v1_0_minimal"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_1_gateway"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_1_invoice"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_1_accepted"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_1_rejected"
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_DIGEST_MISMATCH",
+        "E_KEY_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_digest_mismatch",
+      "wanted": [
+        "E_DIGEST_MISMATCH"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_CANON_DUPLICATE_KEY",
+        "E_SPEC_MISSING"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_duplicate_key",
+      "wanted": [
+        "E_CANON_DUPLICATE_KEY"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_CANON_FLOAT"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_float_amount",
+      "wanted": [
+        "E_CANON_FLOAT"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_CANON_INT_RANGE"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_int_range",
+      "wanted": [
+        "E_CANON_INT_RANGE"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_JSON_INVALID"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_json_invalid",
+      "wanted": [
+        "E_JSON_INVALID"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_KEY_MISMATCH"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_key_mismatch",
+      "wanted": [
+        "E_KEY_MISMATCH"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_KEY_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_key_unknown",
+      "wanted": [
+        "E_KEY_UNKNOWN"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_LIMIT_DEPTH",
+        "E_SPEC_MISSING"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_limit_depth",
+      "wanted": [
+        "E_LIMIT_DEPTH"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_CANON_NON_ASCII",
+        "E_MEMBER_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_non_ascii_key",
+      "wanted": [
+        "E_CANON_NON_ASCII"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_PROOF_ALG",
+        "E_KEY_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_proof_alg",
+      "wanted": [
+        "E_PROOF_ALG"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_PROOF_CANON",
+        "E_KEY_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_proof_canon",
+      "wanted": [
+        "E_PROOF_CANON"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_PROOF_HASH",
+        "E_KEY_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_proof_hash_malformed",
+      "wanted": [
+        "E_PROOF_HASH"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_PROOF_MISSING"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_proof_missing",
+      "wanted": [
+        "E_PROOF_MISSING"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_SIG_ALG"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_sig_alg",
+      "wanted": [
+        "E_SIG_ALG"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_SIG_INVALID"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_sig_invalid",
+      "wanted": [
+        "E_SIG_INVALID"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_SIG_INVALID"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_sig_truncated",
+      "wanted": [
+        "E_SIG_INVALID"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_SPEC_MISSING"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_spec_missing",
+      "wanted": [
+        "E_SPEC_MISSING"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_SPEC_UNSUPPORTED"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_spec_unknown",
+      "wanted": [
+        "E_SPEC_UNSUPPORTED"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_DIGEST_MISMATCH",
+        "E_MEMBER_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_unknown_member",
+      "wanted": [
+        "E_MEMBER_UNKNOWN"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_ACTOR_ID"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_v1_actor_id",
+      "wanted": [
+        "E_ACTOR_ID"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_ACTOR_METHOD_UNSUPPORTED"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_v1_actor_method",
+      "wanted": [
+        "E_ACTOR_METHOD_UNSUPPORTED"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_INTENT_KEY_HASH"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_v1_intent_key_hash",
+      "wanted": [
+        "E_INTENT_KEY_HASH"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_INTENT_KEY_MISSING"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_v1_intent_key_missing",
+      "wanted": [
+        "E_INTENT_KEY_MISSING"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_LINKS_MISMATCH"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_v1_links_mismatch",
+      "wanted": [
+        "E_LINKS_MISMATCH"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_POLICY_RULE_HASH"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_v1_policy_rule_hash",
+      "wanted": [
+        "E_POLICY_RULE_HASH"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_DIGEST_MISMATCH",
+        "E_MEMBER_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_v1_unknown_member",
+      "wanted": [
+        "E_MEMBER_UNKNOWN"
+      ]
+    },
+    {
+      "accepted": false,
+      "codes": [
+        "E_DIGEST_MISMATCH",
+        "E_MEMBER_UNKNOWN"
+      ],
+      "expected": false,
+      "kind": "negative",
+      "result": "pass",
+      "vector": "neg_v1_unknown_nested_member",
+      "wanted": [
+        "E_MEMBER_UNKNOWN"
+      ]
+    }
+  ],
+  "vectors": {
+    "failed": 0,
+    "passed": 42,
+    "total": 42
+  },
+  "version": "0.2.0"
+}
