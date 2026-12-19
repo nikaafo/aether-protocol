@@ -24,10 +24,12 @@
       "reason": null,
       "profiles": [
         "aether-action-receipt/0.1",
+        "aether-action-receipt/0.2",
+        "aether-action-receipt/0.3",
         "aether-action-receipt/1.0"
       ],
-      "total": 34,
-      "passed": 34,
+      "total": 38,
+      "passed": 38,
       "failed": 0
     },
     {
@@ -36,10 +38,12 @@
       "reason": null,
       "profiles": [
         "aether-action-receipt/0.1",
+        "aether-action-receipt/0.2",
+        "aether-action-receipt/0.3",
         "aether-action-receipt/1.0"
       ],
-      "total": 34,
-      "passed": 34,
+      "total": 38,
+      "passed": 38,
       "failed": 0
     }
   ]

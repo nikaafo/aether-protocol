@@ -29,31 +29,28 @@ async function firstReceipt() {
   return structuredClone(vectors[0].receipt);
 }
 
-test("all supported conformance vectors pass", async () => {
+test("all published conformance vectors pass", async () => {
   const { vectors, problems } = await runVectors();
   assert.ok(vectors.length >= 3, "expected at least 3 vectors");
-  // The repo also carries vectors for profiles this verifier does not implement (0.2 / 0.3).
-  // They must be REPORTED as unsupported — never silently ignored and never passed as valid.
+  // Every published action-receipt profile is implemented, so no vector may be
+  // reported as an unsupported spec — an unknown profile would be a regression.
   const unsupported = problems.filter((p) => p.includes("unsupported spec"));
-  const real = problems.filter((p) => !p.includes("unsupported spec"));
-  assert.deepEqual(real, [], "a supported vector must verify cleanly");
-  // Only the profile this verifier implements is checked for conformance; the rest are reported
-  // above as unsupported (the profile id lives in the receipt itself).
-  const supported = vectors.filter((v) => (v.receipt as { spec?: string }).spec === "aether-action-receipt/0.1");
-  assert.ok(supported.length >= 3, "expected at least 3 supported vectors");
-  for (const vector of supported) assert.deepEqual(checkVector(vector), []);
+  assert.deepEqual(
+    unsupported,
+    [],
+    "no vector may be skipped: all published profiles are supported",
+  );
+  assert.deepEqual(problems, [], "a supported vector must verify cleanly");
+  for (const vector of vectors) assert.deepEqual(checkVector(vector), []);
 });
 
 test("vector digests are stable", async () => {
   const vectors = await loadVectors();
   assert.equal(digest(vectors[0].receipt), VECTOR_SHA);
-  // Only the profiles this verifier implements: `canonicalObject` refuses an unknown
-  // profile rather than guessing its member set, so 0.2 / 0.3 cannot be digested here.
-  const supported = vectors.filter((v) =>
-    KNOWN_SPECS.includes((v.receipt as { spec?: string }).spec ?? ""),
-  );
-  assert.ok(supported.length >= 3, "expected at least 3 supported vectors");
-  for (const vector of supported) {
+  // Every published profile is in KNOWN_SPECS, so every vector can be digested.
+  for (const vector of vectors) {
+    const spec = (vector.receipt as { spec?: string }).spec ?? "";
+    assert.ok(KNOWN_SPECS.includes(spec), `unexpected profile: ${spec}`);
     assert.equal(digest(vector.receipt), vector.sha256);
   }
 });

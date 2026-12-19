@@ -32,8 +32,14 @@ from pathlib import Path
 from . import ed25519
 
 SPEC = "aether-action-receipt/0.1"
+SPEC_V02 = "aether-action-receipt/0.2"
+SPEC_V03 = "aether-action-receipt/0.3"
+SPEC_V04 = "aether-action-receipt/0.4"
 SPEC_V10 = "aether-action-receipt/1.0"
-KNOWN_SPECS = (SPEC, SPEC_V10)
+# 0.2 and 0.3 add only `ext.*` members (and `ext` is never descended into);
+# 0.4 adds `proof.canon`, which `_PROOF_KEYS` already allows. So the 0.1-family
+# profile keys cover every legacy profile, and no member set needs a branch.
+KNOWN_SPECS = (SPEC, SPEC_V02, SPEC_V03, SPEC_V04, SPEC_V10)
 
 MAX_BYTES = 1 << 20  # 1 MiB: receipts are evidence, not payloads
 MAX_JOURNAL = 1024

@@ -2,6 +2,8 @@
   "implementation": "aether-sdk-python",
   "profiles": [
     "aether-action-receipt/0.1",
+    "aether-action-receipt/0.2",
+    "aether-action-receipt/0.3",
     "aether-action-receipt/1.0"
   ],
   "results": [
@@ -34,27 +36,31 @@
       "vector": "v0_1_routing"
     },
     {
+      "canonical_matches": true,
+      "digest_matches": true,
       "kind": "positive",
-      "reason": "unsupported spec 'aether-action-receipt/0.2' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
-      "result": "unsupported",
+      "result": "pass",
       "vector": "v0_2"
     },
     {
+      "canonical_matches": true,
+      "digest_matches": true,
       "kind": "positive",
-      "reason": "unsupported spec 'aether-action-receipt/0.2' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
-      "result": "unsupported",
+      "result": "pass",
       "vector": "v0_2_approval"
     },
     {
+      "canonical_matches": true,
+      "digest_matches": true,
       "kind": "positive",
-      "reason": "unsupported spec 'aether-action-receipt/0.3' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
-      "result": "unsupported",
+      "result": "pass",
       "vector": "v0_3_cost"
     },
     {
+      "canonical_matches": true,
+      "digest_matches": true,
       "kind": "positive",
-      "reason": "unsupported spec 'aether-action-receipt/0.3' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
-      "result": "unsupported",
+      "result": "pass",
       "vector": "v0_3_outcome"
     },
     {
@@ -80,25 +86,25 @@
     },
     {
       "kind": "positive",
-      "reason": "unsupported spec 'aether-usage-receipt/0.1' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
+      "reason": "unsupported spec 'aether-usage-receipt/0.1' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-ac",
       "result": "unsupported",
       "vector": "v0_1_gateway"
     },
     {
       "kind": "positive",
-      "reason": "unsupported spec 'aether-usage-receipt/0.1' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
+      "reason": "unsupported spec 'aether-usage-receipt/0.1' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-ac",
       "result": "unsupported",
       "vector": "v0_1_invoice"
     },
     {
       "kind": "positive",
-      "reason": "unsupported spec 'aether-verification-receipt/0.1' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
+      "reason": "unsupported spec 'aether-verification-receipt/0.1' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, ae",
       "result": "unsupported",
       "vector": "v0_1_accepted"
     },
     {
       "kind": "positive",
-      "reason": "unsupported spec 'aether-verification-receipt/0.1' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
+      "reason": "unsupported spec 'aether-verification-receipt/0.1' (this verifier implements aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, ae",
       "result": "unsupported",
       "vector": "v0_1_rejected"
     },
@@ -476,8 +482,8 @@
   "status": "ok",
   "vectors": {
     "failed": 0,
-    "passed": 34,
-    "total": 34
+    "passed": 38,
+    "total": 38
   },
   "version": "0.1.0"
 }

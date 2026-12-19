@@ -22,13 +22,18 @@ class VectorTests(unittest.TestCase):
         vectors, problems, skipped = receipt.run_vectors()
         self.assertGreaterEqual(len(vectors), 3, "expected at least 3 vectors")
         self.assertEqual(problems, [], "\n".join(problems))
-        # The Python verifier implements aether-action-receipt/0.1 only; v0.2–v0.4
-        # vectors are Rust-only by design (docs/START-HERE.md §1 and §3).
-        self.assertEqual(
-            sorted(Path(path).stem for path, _ in skipped),
-            ["v0_2", "v0_2_approval", "v0_3_cost", "v0_3_outcome"],
-        )
-        self.assertTrue(all(spec and not spec.endswith("/0.1") for _, spec in skipped))
+        # Every published action-receipt profile is implemented (0.1, 0.2, 0.3, 1.0),
+        # so nothing is skipped: an unknown profile would be a regression, not a
+        # documented limitation.
+        self.assertEqual(skipped, [], "no vector may be skipped: all profiles are supported")
+
+    def test_known_specs_cover_every_published_profile(self):
+        for profile in ("0.1", "0.2", "0.3", "0.4", "1.0"):
+            self.assertIn(
+                "aether-action-receipt/" + profile,
+                receipt.KNOWN_SPECS,
+                "the verifier must accept every published profile",
+            )
 
     def test_vector_digests_are_stable(self):
         vectors = {Path(v["_path"]).stem: v for v in receipt.load_vectors()}

@@ -22,8 +22,14 @@ import {
 } from "node:crypto";
 
 export const SPEC = "aether-action-receipt/0.1";
+export const SPEC_V02 = "aether-action-receipt/0.2";
+export const SPEC_V03 = "aether-action-receipt/0.3";
+export const SPEC_V04 = "aether-action-receipt/0.4";
 export const SPEC_V10 = "aether-action-receipt/1.0";
-export const KNOWN_SPECS: readonly string[] = [SPEC, SPEC_V10];
+// 0.2 and 0.3 add only `ext.*` members (never descended into); 0.4 adds
+// `proof.canon`, which PROOF_KEYS already allows. The 0.1-family profile keys
+// therefore cover every legacy profile.
+export const KNOWN_SPECS: readonly string[] = [SPEC, SPEC_V02, SPEC_V03, SPEC_V04, SPEC_V10];
 
 export const MAX_BYTES = 1 << 20;
 export const MAX_JOURNAL = 1024;

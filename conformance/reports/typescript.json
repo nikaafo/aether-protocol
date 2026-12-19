@@ -4,11 +4,13 @@
   "status": "ok",
   "profiles": [
     "aether-action-receipt/0.1",
+    "aether-action-receipt/0.2",
+    "aether-action-receipt/0.3",
     "aether-action-receipt/1.0"
   ],
   "vectors": {
-    "total": 34,
-    "passed": 34,
+    "total": 38,
+    "passed": 38,
     "failed": 0
   },
   "results": [
@@ -43,26 +45,30 @@
     {
       "vector": "v0_2",
       "kind": "positive",
-      "result": "unsupported",
-      "reason": "profile \"aether-action-receipt/0.2\" is not implemented"
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
     },
     {
       "vector": "v0_2_approval",
       "kind": "positive",
-      "result": "unsupported",
-      "reason": "profile \"aether-action-receipt/0.2\" is not implemented"
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
     },
     {
       "vector": "v0_3_cost",
       "kind": "positive",
-      "result": "unsupported",
-      "reason": "profile \"aether-action-receipt/0.3\" is not implemented"
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
     },
     {
       "vector": "v0_3_outcome",
       "kind": "positive",
-      "result": "unsupported",
-      "reason": "profile \"aether-action-receipt/0.3\" is not implemented"
+      "result": "pass",
+      "canonical_matches": true,
+      "digest_matches": true
     },
     {
       "vector": "v1_0",
@@ -409,7 +415,7 @@
         "E_SPEC_UNSUPPORTED"
       ],
       "problems": [
-        "E_SPEC_UNSUPPORTED: unsupported spec \"aether-action-receipt/9.9\" (this verifier implements aether-action-receipt/0.1, aether-action-receipt/1.0)",
+        "E_SPEC_UNSUPPORTED: unsupported spec \"aether-action-receipt/9.9\" (this verifier implements aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-action-receipt/0.4, aether-action-receipt/1.0)",
         "E_PROOF_MISSING: proof is missing: an unsealed receipt cannot be verified"
       ]
     },
