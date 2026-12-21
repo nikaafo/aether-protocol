@@ -16,9 +16,9 @@ This page is the only claim about interoperability that counts. A format is carr
 
 | Implementation | Status | Passed | Failed | Profiles | Note |
 |---|---|---|---|---|---|
-| `evidence-core` | ok | 42 | 0 | aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-action-receipt/0.4, aether-action-receipt/1.0, aether-usage-receipt/0.1, aether-verification-receipt/0.1 | — |
-| `aether-sdk-python` | ok | 38 | 0 | aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-action-receipt/1.0 | — |
-| `aether-sdk-typescript` | ok | 38 | 0 | aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-action-receipt/1.0 | — |
+| `evidence-core` | ok | 43 | 0 | aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-action-receipt/0.4, aether-action-receipt/1.0, aether-usage-receipt/0.1, aether-verification-receipt/0.1 | — |
+| `aether-sdk-python` | ok | 39 | 0 | aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-action-receipt/0.4, aether-action-receipt/1.0 | — |
+| `aether-sdk-typescript` | ok | 39 | 0 | aether-action-receipt/0.1, aether-action-receipt/0.2, aether-action-receipt/0.3, aether-action-receipt/0.4, aether-action-receipt/1.0 | — |
 
 ## The freeze gate
 

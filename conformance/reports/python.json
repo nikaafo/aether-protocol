@@ -4,6 +4,7 @@
     "aether-action-receipt/0.1",
     "aether-action-receipt/0.2",
     "aether-action-receipt/0.3",
+    "aether-action-receipt/0.4",
     "aether-action-receipt/1.0"
   ],
   "results": [
@@ -62,6 +63,13 @@
       "kind": "positive",
       "result": "pass",
       "vector": "v0_3_outcome"
+    },
+    {
+      "canonical_matches": true,
+      "digest_matches": true,
+      "kind": "positive",
+      "result": "pass",
+      "vector": "v0_4"
     },
     {
       "canonical_matches": true,
@@ -482,8 +490,8 @@
   "status": "ok",
   "vectors": {
     "failed": 0,
-    "passed": 38,
-    "total": 38
+    "passed": 39,
+    "total": 39
   },
   "version": "0.1.0"
 }

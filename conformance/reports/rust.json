@@ -62,6 +62,12 @@
       "codes": [],
       "kind": "positive",
       "result": "pass",
+      "vector": "v0_4"
+    },
+    {
+      "codes": [],
+      "kind": "positive",
+      "result": "pass",
       "vector": "v1_0"
     },
     {
@@ -464,8 +470,8 @@
   ],
   "vectors": {
     "failed": 0,
-    "passed": 42,
-    "total": 42
+    "passed": 43,
+    "total": 43
   },
   "version": "0.2.0"
 }
