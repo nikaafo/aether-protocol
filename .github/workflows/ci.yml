@@ -120,6 +120,8 @@ jobs:
       # receipt проверяется независимой реализацией — sdk/python.
       - name: Agent smoke (гостевой агент + обход гарантии, 39 утверждений)
         run: python3 scripts/agent-smoke.py
+      - name: Every entry channel ends in a verified receipt
+        run: python3 scripts/channels_e2e.py
       - name: Conformance gate (wire vectors V1–V4, V8)
         run: |
           set -e
