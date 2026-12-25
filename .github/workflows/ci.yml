@@ -203,7 +203,7 @@ jobs:
       # The policy-from-replay fixture must not drift from its generator.
       - name: Policy-synth fixture (generator drift)
         run: python3 examples/policy-synth/generate.py --check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -343,7 +343,7 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
