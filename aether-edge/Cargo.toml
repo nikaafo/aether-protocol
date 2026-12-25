@@ -46,7 +46,7 @@ tokio-rustls = "0.26"
 # реестр моделей; нужны те же фичи, что и в проде.
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 aether-stream = { path = "../aether-stream", features = ["tls", "ws"] }
-reqwest = { version = "0.12", features = ["stream", "json"] }
+reqwest = { version = "0.13", features = ["stream", "json"] }
 rcgen = "0.14.10"
 
 [[bin]]
