@@ -30,7 +30,7 @@ hex = "0.4"
 # Auth: HMAC-SHA256-токены (JWT-подобные) + SHA256-хэши паролей.
 hmac = "0.12"
 sha2 = "0.10"
-base64 = "0.21"
+base64 = "0.23"
 # Метрики Prometheus (как в aether-sdk).
 metrics = "0.22"
 metrics-exporter-prometheus = "0.13"
