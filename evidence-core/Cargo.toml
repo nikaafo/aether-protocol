@@ -24,3 +24,7 @@ sha2 = "0.10"
 hex = "0.4"
 base64 = "0.22"
 ed25519-dalek = "2"
+
+[dev-dependencies]
+# Property tests over the canonical form and the digest (tests/proptest.rs).
+proptest = "1"
