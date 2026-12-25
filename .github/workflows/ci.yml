@@ -28,8 +28,8 @@ jobs:
         run: |
           set -e
           # Реальные ключи не должны попадать в примеры конфигов (историю не чистит).
-          if grep -nE '(pza_|sk-)[A-Za-z0-9_-]{16,}' .env.example; then
-            echo "::error::.env.example содержит похожий на боевой ключ — уберите и ротируйте его"
+          if grep -nE '(pza_|sk-)[A-Za-z0-9_-]{16,}' .env.example tests/llm_e2e/.env.example; then
+            echo "::error::a *.example file contains a live-looking key — remove it and rotate the key"
             exit 1
           fi
 
@@ -133,6 +133,27 @@ jobs:
           # (examples/policy-gate/replay.jsonl) — расхождение семантики ломает сборку.
           cargo test -p aether-control --test policy_replay
 
+  # ─── Real-LLM end-to-end, stub model (no key in CI) ───────────────────────
+  # The real-model run is manual (`LLM_API_KEY=... python3 tests/llm_e2e/llm_gate.py`);
+  # CI keeps the wiring honest with the stub model, which needs no key.
+  llm-e2e:
+    name: LLM end-to-end (stub model, no key)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          channel: "1.97.1"
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the control plane
+        run: cargo build -p aether-control
+      - name: Stub-model end-to-end (wiring only)
+        run: python3 tests/llm_e2e/llm_gate.py --dry-run
+
   specs:
     name: Spec well-formedness (IETF drafts)
     runs-on: ubuntu-latest
@@ -161,6 +182,8 @@ jobs:
           python-version: "3.12"
       - name: Python verifier — conformance vectors
         run: python3 sdk/python/tests/test_receipt.py
+      - name: Python state-machine matrix (terminal last entry)
+        run: python3 sdk/python/tests/test_state_machine.py
       - name: Python verifier — CLI on the example receipts
         run: |
           set -euo pipefail
@@ -248,12 +271,11 @@ jobs:
           docker rm -f client-host edge-host >/dev/null 2>&1 || true
           docker network rm edge-net >/dev/null 2>&1 || true
 
-
-  # ─── Control plane on a real Postgres (durable journal, migrations, RLS) ───
-  # The `postgres` feature is not in the default set, so an in-memory run cannot
-  # catch a durable-store regression.
-  control-postgres:
-    name: Control + Postgres (durable journal, migrations, RLS)
+  # ─── F1-1: control plane на настоящем Postgres (persistence + миграции) ────
+  # Без этого гейта регресс PostgresStore (F1-1) невидим: фича `postgres`
+  # не входит в default, а in-memory тесты её не покрывают.
+  cloud-postgres:
+    name: Cloud + Postgres (persistence, migrations, prod fail-fast)
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -278,42 +300,119 @@ jobs:
         with:
           channel: "1.97.1"
       - uses: Swatinem/rust-cache@v2
+      - name: Build (feature `postgres`)
+        run: cargo build --locked -p aether-cloud --features postgres
       - name: Tests (feature `postgres`)
-        run: cargo test -p aether-control --features postgres --test pg_store -- --test-threads=1
+        run: cargo test -p aether-cloud --features postgres
+      - name: Boot control plane (prod mode) + /health smoke
+        run: |
+          set -euo pipefail
+          AETHER_CLOUD_ENV=production \
+          AETHER_CLOUD_AUTH_MODE=apikey \
+          AETHER_CLOUD_ADMIN_KEY="$(openssl rand -hex 24)" \
+          AETHER_CLOUD_SIGNING_KEY="$(openssl rand -hex 32)" \
+          AETHER_CLOUD_PGHOST="$DATABASE_URL" \
+          AETHER_CLOUD_PORT=8080 \
+            ./target/debug/aether-cloud >/tmp/cloud.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health >/tmp/health.json 2>/dev/null; then break; fi
+            sleep 1
+          done
+          cat /tmp/health.json
+          grep -q '"postgres":true' /tmp/health.json
+      - name: Migrations applied (idempotent, all success)
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -c '\dt'
+          n=$(psql "$DATABASE_URL" -tAc "SELECT count(*) FROM _sqlx_migrations WHERE success")
+          echo "applied migrations: $n"
+          test "$n" -ge 7
+      - name: Logs (на падении)
+        if: failure()
+        run: tail -80 /tmp/cloud.log || true
 
+  # ─── Frontend (Next.js): сборка + типы ─────────────────────────────────────
+  frontend:
+    name: Frontend (npm ci + next build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: npm ci (строго по lock-файлу)
+        run: npm ci
+      # `next build` включает проверку типов TS и генерацию standalone-сервера
+      # (тот же путь, что в infra/frontend.Dockerfile).
+      - name: Build (standalone)
+        run: npm run build
+
+  # ─── Инфра-манифесты: compose-стек и k8s валидны ───────────────────────────
   infra-manifests:
-    name: Infra manifests (dev compose config)
+    name: Infra manifests (compose config + k8s dry-run)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: docker compose config (dev stack)
+      - name: docker compose config (prod stack)
         run: |
           set -euo pipefail
-          docker compose -f infra/docker-compose.yml config >/dev/null
-          echo "OK: infra/docker-compose.yml"
+          AETHER_CLOUD_PGPASSWORD=pw \
+          AETHER_CLOUD_SIGNING_KEY="$(openssl rand -hex 32)" \
+          AETHER_CLOUD_ADMIN_KEY="$(openssl rand -hex 24)" \
+          LLM_API_KEY=x \
+          EDGE_API_KEYS='["sk-edge-1"]' \
+          EDGE_SIGNING_KEY="$(openssl rand -hex 32)" \
+          EDGE_AUTH_SECRET="$(openssl rand -hex 32)" \
+          docker compose -f infra/docker-compose.prod.yml config >/dev/null
+          echo "OK: infra/docker-compose.prod.yml"
+      - name: kubectl dry-run (client) для cloud/frontend/postgres
+        run: |
+          set -euo pipefail
+          if ! command -v kubectl >/dev/null 2>&1; then
+            echo "kubectl не установлен — пропускаем (гейт остаётся на compose)"
+            exit 0
+          fi
+          for f in infra/k8s/cloud-configmap.yaml \
+                   infra/k8s/cloud-deployment.yaml \
+                   infra/k8s/cloud-service.yaml \
+                   infra/k8s/frontend-deployment.yaml \
+                   infra/k8s/postgres-statefulset.yaml; do
+            kubectl apply --dry-run=client -f "$f" >/dev/null
+            echo "OK: $f"
+          done
 
-  # ─── Images are built (no push) so a broken Dockerfile is caught on a PR ───
-  images:
-    name: Images build (control + edge, no push)
+  # ─── Прод-образы собираются (без push) ─────────────────────────────────────
+  # Docker-сборка ломается незаметно (баг в Dockerfile/забытый COPY), поэтому
+  # проверяем её на каждый PR. Публикация — отдельный workflow `Release` по тегу.
+  prod-images:
+    name: Prod images build (cloud + frontend, no push)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Build control image
+      - name: Build cloud image (postgres+stripe+oidc, non-root)
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: infra/control.Dockerfile
+          file: infra/cloud.Dockerfile
           push: false
-          cache-from: type=gha,scope=control
-          cache-to: type=gha,mode=max,scope=control
-      - name: Build edge image
+          cache-from: type=gha,scope=cloud
+          cache-to: type=gha,mode=max,scope=cloud
+      - name: Build frontend image (Next.js standalone)
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: infra/Dockerfile
+          file: infra/frontend.Dockerfile
           push: false
-          cache-from: type=gha,scope=edge
-          cache-to: type=gha,mode=max,scope=edge
+          build-args: AETHER_EDGE_URL=http://edge:9000
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
