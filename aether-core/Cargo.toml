@@ -29,7 +29,7 @@ serde_json = "1"
 # Hashing
 sha2 = "0.10"
 hmac = "0.12"
-hkdf = "0.12"
+hkdf = "0.13"
 # Core crypto (x25519, ed25519)
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 # static_secrets — детерминированный DH из фиксированного ключа (interop V8).
