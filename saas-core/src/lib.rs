@@ -10,6 +10,7 @@ pub mod invoice;
 pub mod mor;
 pub mod notifications;
 pub mod plans;
+pub mod routing;
 pub mod stripe;
 pub mod subscription;
 
