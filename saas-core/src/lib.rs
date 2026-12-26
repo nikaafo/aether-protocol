@@ -7,6 +7,7 @@
 
 pub mod billing;
 pub mod invoice;
+pub mod mor;
 pub mod notifications;
 pub mod plans;
 pub mod stripe;
