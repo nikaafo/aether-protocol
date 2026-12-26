@@ -66,6 +66,7 @@ pub fn router_shared(store: Arc<dyn ActionStore>, auth: AuthConfig) -> Router {
         .route("/v1/actions", get(list_actions).post(create_action))
         .route("/v1/actions/:id", get(get_action))
         .route("/v1/actions/:id/bundle", get(action_bundle))
+        .route("/v1/evidence/export", get(evidence_export))
         .route("/v1/actions/:id/journal", post(add_journal))
         .route("/v1/actions/:id/execute", post(execute))
         .route("/v1/actions/:id/human-decision", post(human_decision))
@@ -1124,6 +1125,51 @@ async fn action_bundle(
     });
     let canonical = evidence_core::canonical_bytes_without(&payload, &["bundle_hash"]);
     payload["bundle_hash"] = json!(format!("sha256:{}", evidence_core::sha256_hex(&canonical)));
+    Ok(Json(payload))
+}
+
+/// Starter+ org-level evidence export: every action in the organisation with its
+/// receipt digest, bound by one manifest hash an auditor recomputes offline.
+///
+/// The per-action `bundle` answers "prove this one action"; an auditor asks for the
+/// whole period. The answer is this manifest: a list of actions, each with its
+/// receipt digest, and one `manifest_hash` over the canonical form of the document
+/// minus that hash — so a third party can recompute it without us.
+async fn evidence_export(
+    State(app): State<Shared>,
+    auth: Option<Extension<AuthContext>>,
+) -> Result<Json<Value>, ApiError> {
+    let ctx = RequestContext::resolve(&auth, &app)?;
+    ctx.require("viewer")?;
+    require_capability(&app, &ctx.org_id, Capability::Bundle).await?;
+
+    let actions = app
+        .store
+        .list_actions(&ctx.org_id, &crate::model::ActionFilter::default())
+        .await?;
+
+    let rows: Vec<Value> = actions
+        .iter()
+        .map(|action| {
+            json!({
+                "action_id": action.id,
+                "status": action.status,
+                "verdict": action.verdict,
+                "policy_id": action.policy_id,
+                "policy_version": action.policy_version,
+                "receipt_sha256": action.proof,
+            })
+        })
+        .collect();
+
+    let mut payload = json!({
+        "spec": "aether-evidence-export/1",
+        "org_id": ctx.org_id,
+        "generated_at": chrono::Utc::now().to_rfc3339(),
+        "actions": rows,
+    });
+    let canonical = evidence_core::canonical_bytes_without(&payload, &["manifest_hash"]);
+    payload["manifest_hash"] = json!(format!("sha256:{}", evidence_core::sha256_hex(&canonical)));
     Ok(Json(payload))
 }
 
