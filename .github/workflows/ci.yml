@@ -124,6 +124,8 @@ jobs:
         run: python3 scripts/channels_e2e.py
       - name: Decision-path p99 (gate at 100 ms on CI runners)
         run: python3 scripts/bench_decision_path.py -n 1000 --target-ms 100
+      - name: Pilot-Ready Check (shadow, offline receipt, export, packs)
+        run: python3 scripts/pilot_ready_check.py
       - name: Conformance gate (wire vectors V1–V4, V8)
         run: |
           set -e
