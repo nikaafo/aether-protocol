@@ -17,8 +17,22 @@
 
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 use tokio_rustls::server::TlsAcceptor;
+
+/// Install a rustls crypto provider once per process.
+///
+/// A workspace build can enable **both** rustls providers (`ring` arrives through
+/// `reqwest`'s `rustls-tls`, `aws-lc-rs` through this crate's default features).
+/// Rustls refuses to guess when more than one is present, so the process default is
+/// set explicitly here instead of panicking on the first `ServerConfig::builder()`.
+static INSTALL_PROVIDER: Once = Once::new();
+
+fn install_provider() {
+    INSTALL_PROVIDER.call_once(|| {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    });
+}
 
 /// TLS-настройка сервера. `None` = plain HTTP (TLS отключён).
 #[derive(Clone)]
@@ -29,6 +43,7 @@ pub struct EdgeTls {
 impl EdgeTls {
     /// Загрузить TLS-конфиг из env. Возвращает `None`, если TLS не включён.
     pub fn from_env() -> Option<Arc<Self>> {
+        install_provider();
         let cert_path = std::env::var("EDGE_TLS_CERT")
             .ok()
             .map(|s| s.trim().to_string());
@@ -41,12 +56,6 @@ impl EdgeTls {
             (Some(c), Some(k)) => {
                 let certs = read_certs(&c);
                 let key = read_key(&k);
-                // rustls 0.23 cannot determine a process-level CryptoProvider by itself once the
-                // workspace enables both `ring` and `aws-lc-rs` through feature unification (which
-                // `cargo test --workspace` does). This crate builds rustls with default features, so
-                // pin its provider explicitly. The call is idempotent: it is ignored when a provider
-                // is already installed.
-                let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
                 let config = rustls::server::ServerConfig::builder()
                     .with_no_client_auth()
                     .with_single_cert(certs, key)
