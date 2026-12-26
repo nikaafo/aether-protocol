@@ -19,6 +19,7 @@ pub mod model;
 pub mod pg;
 pub mod plans;
 pub mod policy_bundle;
+pub mod worm;
 pub mod ratelimit;
 pub mod receipt;
 pub mod retention;

@@ -95,6 +95,7 @@ pub fn router_shared(store: Arc<dyn ActionStore>, auth: AuthConfig) -> Router {
         .route("/v1/billing/checkout", post(billing_checkout))
         .route("/v1/billing/portal", post(billing_portal))
         .route("/v1/billing/stripe/webhook", post(billing_webhook))
+        .route("/v1/billing/mor/webhook", post(mor_webhook))
         .route("/v1/agents", get(agents))
         .route("/v1/incidents", get(incidents))
         .route("/v1/channels", get(channels))
@@ -1492,6 +1493,58 @@ async fn billing_webhook(
             }
         }
     }
+    Ok(StatusCode::OK)
+}
+
+/// Merchant-of-Record (Paddle-style) webhook. Same effect as the Stripe one: a
+/// verified subscription event flips the org's plan.
+///
+/// The international path is sold through a **MoR** (`docs/legal/ENTITIES.md`), so
+/// this is the primary billing webhook for that domain; the RU domain uses ЮKassa
+/// instead. Configured with `CONTROL_MOR_WEBHOOK_SECRET`; the signature is
+/// `Paddle-Signature: ts=<unix>;h1=<hex hmac-sha256>` over `<ts>:<raw body>`, and the
+/// org and plan travel in `data.custom_data`.
+async fn mor_webhook(
+    State(app): State<Shared>,
+    headers: axum::http::HeaderMap,
+    body: Bytes,
+) -> Result<StatusCode, ApiError> {
+    let secret = std::env::var("CONTROL_MOR_WEBHOOK_SECRET")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| ControlError::Unavailable("MoR webhook secret is not configured".into()))?;
+    let signature = headers
+        .get("paddle-signature")
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| ControlError::Invalid("missing Paddle-Signature header".into()))?;
+    if !saas_core::mor::verify_signature(&secret, &body, signature) {
+        return Err(ControlError::Invalid("invalid MoR signature".into()).into());
+    }
+    let event = saas_core::mor::parse_event(&body).map_err(ControlError::Invalid)?;
+    let Some(change) = saas_core::mor::subscription_change(&event) else {
+        return Ok(StatusCode::OK);
+    };
+    let existing = app.store.subscription(&change.org_id).await?;
+    let canceled =
+        event.event_type.contains("canceled") || event.event_type.contains("cancelled");
+    let status = if canceled {
+        saas_core::SubscriptionStatus::Canceled
+    } else {
+        saas_core::SubscriptionStatus::Active
+    };
+    let subscription = saas_core::Subscription {
+        org_id: change.org_id.clone(),
+        product: Product::Aether,
+        plan_code: change.plan_code.clone(),
+        status,
+        stripe_customer_id: existing.stripe_customer_id,
+        current_period_end: existing.current_period_end,
+        trial_ends_at: existing.trial_ends_at,
+        updated_at: chrono::Utc::now().to_rfc3339(),
+    };
+    app.store
+        .set_subscription(&change.org_id, subscription)
+        .await?;
     Ok(StatusCode::OK)
 }
 
