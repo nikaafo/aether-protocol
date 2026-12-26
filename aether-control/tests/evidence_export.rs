@@ -89,6 +89,11 @@ async fn export_requires_starter_and_carries_a_manifest_hash() {
         .expect("an executed action carries a receipt digest");
     assert_eq!(digest.len(), 64, "receipt digest is a sha256 hex");
 
+    // The append-only chain covers every listed action and verifies.
+    assert_eq!(manifest["chain_ok"], json!(true));
+    let chain = manifest["chain"].as_array().expect("chain array");
+    assert_eq!(chain.len(), rows.len(), "one chain entry per listed action");
+
     // The manifest hash is SHA-256 over the canonical form without itself, so a
     // third party can recompute it offline.
     let canonical = evidence_core::canonical_bytes_without(&manifest, &["manifest_hash"]);

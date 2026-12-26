@@ -83,18 +83,25 @@ impl WormLedger {
     /// Verify the whole chain. `Err(seq)` is the first entry that does not link or
     /// whose hash does not match — an append-only trail cannot be edited silently.
     pub fn verify(&self) -> Result<(), u64> {
-        let mut prev = GENESIS.to_string();
-        for entry in &self.entries {
-            if entry.prev_hash != prev {
-                return Err(entry.seq);
-            }
-            if entry.hash != entry_hash(entry) {
-                return Err(entry.seq);
-            }
-            prev = entry.hash.clone();
-        }
-        Ok(())
+        verify_chain(&self.entries)
     }
+}
+
+/// Verify a slice of entries as an append-only chain. `Err(seq)` is the first entry
+/// that does not link to its predecessor or whose hash does not match — used by the
+/// ledger and by the evidence export, so an auditor recomputes the same result.
+pub fn verify_chain(entries: &[WormEntry]) -> Result<(), u64> {
+    let mut prev = GENESIS.to_string();
+    for entry in entries {
+        if entry.prev_hash != prev {
+            return Err(entry.seq);
+        }
+        if entry.hash != entry_hash(entry) {
+            return Err(entry.seq);
+        }
+        prev = entry.hash.clone();
+    }
+    Ok(())
 }
 
 /// The hash of an entry — over its canonical form without the `hash` field itself.

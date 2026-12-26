@@ -1163,11 +1163,26 @@ async fn evidence_export(
         })
         .collect();
 
+    // An append-only chain over the listed actions: the same evidence an auditor
+    // sees, chained so a rewrite is detectable. `verify_chain` recomputes it.
+    let mut chain = crate::worm::WormLedger::new();
+    for action in &actions {
+        chain.append(
+            &action.org_id,
+            &action.id,
+            action.proof.as_deref(),
+            &action.created_at,
+        );
+    }
+    let chain_ok = chain.verify().is_ok();
+
     let mut payload = json!({
         "spec": "aether-evidence-export/1",
         "org_id": ctx.org_id,
         "generated_at": chrono::Utc::now().to_rfc3339(),
         "actions": rows,
+        "chain": chain.entries(),
+        "chain_ok": chain_ok,
     });
     let canonical = evidence_core::canonical_bytes_without(&payload, &["manifest_hash"]);
     payload["manifest_hash"] = json!(format!("sha256:{}", evidence_core::sha256_hex(&canonical)));
