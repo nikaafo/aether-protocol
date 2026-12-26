@@ -1367,6 +1367,10 @@ async fn billing_invoices(
 #[serde(rename_all = "camelCase")]
 struct CheckoutRequest {
     plan: String,
+    /// Buyer country, used by `saas_core::routing::provider_for_country`: the RU
+    /// region goes to YooKassa and never to a MoR, the rest go to a MoR/Stripe.
+    #[serde(default)]
+    country: Option<String>,
 }
 
 /// Organisation for the public receipt lookup (`GET /verify/:id`).
@@ -1411,6 +1415,41 @@ async fn billing_checkout(
             "this plan is sales-assisted; use the pilot application".into(),
         )
         .into());
+    }
+    // Provider routing (docs/legal/ENTITIES.md §3): the RU region is billed through
+    // YooKassa and never through a MoR/Stripe; the rest through a MoR then Stripe.
+    // If the chosen provider is not wired yet the answer is a 503 — never a silent
+    // fallback that would charge the wrong entity in the wrong currency.
+    let providers = saas_core::routing::Providers {
+        yookassa: env_org("CONTROL_YOOKASSA_SHOP_ID").is_some()
+            && env_org("CONTROL_YOOKASSA_SECRET_KEY").is_some(),
+        mor: env_org("CONTROL_MOR_API_KEY").is_some()
+            || env_org("CONTROL_MOR_WEBHOOK_SECRET").is_some(),
+        stripe: saas_core::StripeConfig::from_env("CONTROL").is_some(),
+    };
+    match saas_core::routing::provider_for_country(
+        req.country.as_deref().unwrap_or(""),
+        &providers,
+    ) {
+        saas_core::routing::Provider::Stripe => {}
+        saas_core::routing::Provider::Yookassa => {
+            return Err(ControlError::Unavailable(
+                "the RU region is billed through YooKassa, which is not wired to checkout yet (never a MoR)".into(),
+            )
+            .into())
+        }
+        saas_core::routing::Provider::Mor => {
+            return Err(ControlError::Unavailable(
+                "the international region is billed through a Merchant of Record, which is not wired to checkout yet".into(),
+            )
+            .into())
+        }
+        saas_core::routing::Provider::None => {
+            return Err(ControlError::Unavailable(
+                "no payment provider is configured for your region".into(),
+            )
+            .into())
+        }
     }
     let config = saas_core::StripeConfig::from_env("CONTROL")
         .ok_or_else(|| ControlError::Unavailable("Stripe is not configured".into()))?;
