@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod billing;
+pub mod checkpoint;
 pub mod domain;
 pub mod http;
 pub mod identity;
@@ -10,6 +11,7 @@ pub mod store;
 pub mod timestamp;
 pub mod worm;
 
+pub use checkpoint::Checkpoint;
 pub use domain::*;
 pub use http::{router, router_with, router_with_identity};
 pub use identity::{IdentityConfig, IdentityVerifier};
