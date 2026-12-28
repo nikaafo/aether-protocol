@@ -30,7 +30,7 @@ fn payload() -> Vec<u8> {
         "intent": {
             "action": "issue_credit", "target": "order-1", "amount_cents": 12000,
             "effect": "irreversible", "basis": ["ticket:TCK-1"],
-            "idempotency_key_sha256": "eb4624e4a68a0510fd3327d08f5707f8100da35875afa4d2a69dc44389a87ab5"
+            "idempotency_key": "key-cose-1"
         },
         "policy": { "id": "refunds-limit-v3", "version": "v3", "verdict": "allow",
                     "rule": "within auto-approve limit $500.00" },
