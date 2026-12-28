@@ -9,6 +9,7 @@ pub mod domain;
 pub mod http;
 pub mod identity;
 pub mod merkle;
+pub mod rekor;
 pub mod store;
 pub mod timestamp;
 pub mod transparency;
