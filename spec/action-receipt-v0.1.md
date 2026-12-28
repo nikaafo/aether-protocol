@@ -226,13 +226,14 @@ Rules:
 
 The JSON artifact in this document is **not** a SCITT Signed Statement by itself. RFC 9943 §6
 requires a `COSE_Sign1` envelope (RFC 9052 §4.4); this repository implements Ed25519 over the
-canonical JSON of §3.2 and no COSE encoder.
+canonical JSON of §3.2 **and** a minimal `COSE_Sign1` encoder and verifier
+(`evidence-core/src/cose.rs`).
 
 | Capability | Status |
 |---|---|
 | Canonical JSON payload + SHA-256 digest | implemented — 4 vectors, 3 languages |
 | Ed25519 signature over the canonical receipt (§3.2) | implemented (`aether-control/src/receipt.rs`) |
-| `COSE_Sign1` envelope with CWT claims (`iss`, `sub`, `iat`) | **not implemented** — a receipt with `signature` MUST NOT be described as a SCITT Signed Statement until it is |
+| `COSE_Sign1` envelope with CWT claims (`iss`, `sub`, `cty`, `iat`) | **implemented** — `evidence-core/src/cose.rs` signs and verifies a Signed Statement over the canonical bytes, with a dependency-free canonical CBOR encoder (`cargo test -p evidence-core --test cose`) |
 | Registration with a transparency service | not implemented (Enterprise option, §5.1) |
 
 The envelope is additive: the payload stays byte-identical, so existing digests and signatures
@@ -362,6 +363,6 @@ verifies evidence with the same code an auditor would run offline.
 Related: [standards strategy](../docs/standards/strategy.md) ·
 [regulatory crosswalk](../docs/standards/regulatory-crosswalk.md) ·
 [CI/CD gate](../examples/policy-gate/README.md) ·
-edge/branch deployment
+[edge/branch deployment](../docs/enterprise/edge-branch-deployment.md)
 
 | `human_decision` | payload member | `credentialSubject.human_decision` |

@@ -10,6 +10,7 @@
 
 pub mod canonical;
 pub mod check;
+pub mod cose;
 pub mod error;
 pub mod hash;
 pub mod profile;
