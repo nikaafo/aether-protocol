@@ -3,6 +3,7 @@
 > **Status:** **frozen** · `aether-action-receipt/1.0` · freeze date 2026-12-16
 > **Profile of:** RFC 9943 (SCITT Architecture, IETF Standards Track, June 2026); expressible
 > without change as a W3C Verifiable Credential 2.0.
+> **Envelope:** `COSE_Sign1` (SCITT Signed Statement) is implemented in `evidence-core/src/cose.rs`.
 > **Companion:** `spec/draft-fomicheva-aether-action-receipt-00.xml` (individual draft).
 > **Predecessors:** v0.1, v0.2, v0.3, v0.4 — all four stay valid and verifiable forever.
 > **Freeze rules:** [`FREEZE-POLICY.md`](FREEZE-POLICY.md). **Patents:** [`PATENT-POLICY.md`](PATENT-POLICY.md).

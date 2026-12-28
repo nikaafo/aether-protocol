@@ -83,6 +83,23 @@ specification says it should.
 - Profiles 0.1–0.4 verify forever and are never rewritten; `1.0` is the frozen current profile.
 - A bounty is open for a second, external implementation: [`spec/BOUNTY.md`](spec/BOUNTY.md).
 
+## Transparency: the receipt as a SCITT Signed Statement
+
+A receipt is the payload; the envelope is a standard.
+
+| Layer | What | Where |
+|---|---|---|
+| `COSE_Sign1` (RFC 9052 §4.4) over the canonical receipt | SCITT Signed Statement (RFC 9943): protected header `alg=EdDSA`, `kid`, CWT `iss`/`sub`/`cty`/`iat` | `evidence-core/src/cose.rs` |
+| Signed checkpoint (tree head) over the Merkle root | `tree_size`, `root_hex`, `issued_at`, `key_id`, `signature` | `proof-registry/src/checkpoint.rs` |
+| Transparency receipt (inclusion proof + checkpoint) | verifies offline; travels **outside** the receipt so its digest stays stable (spec §5.1) | `proof-registry/src/transparency.rs` |
+| Public endpoints | `GET /v1/checkpoint`, `GET /v1/checkpoint/inclusion/:id` | `proof-registry/README.md` |
+| External anchor | `ANCHOR_URL` + a Rekor-shaped `hashedrekord` entry | `proof-registry/src/anchor.rs`, `rekor.rs` |
+
+```bash
+cargo test -p evidence-core --test cose        # the envelope
+cargo test -p proof-registry                   # head, inclusion, anchor, rekor
+```
+
 ## Interop, not a new API
 
 `aether-control` answers the AuthZEN 1.0 authorization API, so a gateway can ask it a decision
