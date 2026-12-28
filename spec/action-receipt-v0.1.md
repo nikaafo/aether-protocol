@@ -234,7 +234,7 @@ canonical JSON of §3.2 **and** a minimal `COSE_Sign1` encoder and verifier
 | Canonical JSON payload + SHA-256 digest | implemented — 4 vectors, 3 languages |
 | Ed25519 signature over the canonical receipt (§3.2) | implemented (`aether-control/src/receipt.rs`) |
 | `COSE_Sign1` envelope with CWT claims (`iss`, `sub`, `cty`, `iat`) | **implemented** — `evidence-core/src/cose.rs` signs and verifies a Signed Statement over the canonical bytes, with a dependency-free canonical CBOR encoder (`cargo test -p evidence-core --test cose`) |
-| Registration with a transparency service | not implemented (Enterprise option, §5.1) |
+| Transparency receipt (inclusion proof + signed checkpoint) | **implemented** — `proof-registry/src/transparency.rs` (issue + offline verify) over a signed checkpoint (`checkpoint.rs`); registration with a public transparency service is not built |
 
 The envelope is additive: the payload stays byte-identical, so existing digests and signatures
 remain valid. Until it exists, a SCITT-speaking verifier can carry the receipt as an opaque payload

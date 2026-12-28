@@ -9,6 +9,7 @@ pub mod identity;
 pub mod merkle;
 pub mod store;
 pub mod timestamp;
+pub mod transparency;
 pub mod worm;
 
 pub use checkpoint::Checkpoint;
