@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use proof_registry::http::router_with_identity;
+use proof_registry::checkpoint_service::CheckpointService;
+use proof_registry::http::router_with_checkpoints;
 use proof_registry::identity::IdentityVerifier;
 use proof_registry::store::ProofStore;
 use proof_registry::worm::WormStore;
@@ -84,7 +85,8 @@ async fn main() {
             Arc::new(store)
         }
     };
-    let app = router_with_identity(store, IdentityVerifier::from_env());
+    let checkpoints = CheckpointService::from_env().map(Arc::new);
+    let app = router_with_checkpoints(store, IdentityVerifier::from_env(), checkpoints);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .unwrap_or_else(|error| panic!("bind {addr}: {error}"));

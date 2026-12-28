@@ -4,6 +4,7 @@
 pub mod anchor;
 pub mod billing;
 pub mod checkpoint;
+pub mod checkpoint_service;
 pub mod domain;
 pub mod http;
 pub mod identity;

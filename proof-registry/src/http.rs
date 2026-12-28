@@ -13,13 +13,17 @@ use serde::Deserialize;
 use serde_json::json;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
+use crate::checkpoint::Checkpoint;
+use crate::checkpoint_service::CheckpointService;
 use crate::domain::*;
 use crate::identity::{IdentityError, IdentityVerifier};
 use crate::store::{profiles, ProofStore, Store, StoreError};
+use crate::transparency::TransparencyReceipt;
 
 pub struct App {
     pub store: Arc<dyn ProofStore>,
     pub identity: Option<Arc<IdentityVerifier>>,
+    pub checkpoints: Option<Arc<CheckpointService>>,
 }
 
 pub fn router(store: Store) -> Router {
@@ -34,7 +38,19 @@ pub fn router_with_identity(
     store: Arc<dyn ProofStore>,
     identity: Option<Arc<IdentityVerifier>>,
 ) -> Router {
-    let state = Arc::new(App { store, identity });
+    router_with_checkpoints(store, identity, None)
+}
+
+pub fn router_with_checkpoints(
+    store: Arc<dyn ProofStore>,
+    identity: Option<Arc<IdentityVerifier>>,
+    checkpoints: Option<Arc<CheckpointService>>,
+) -> Router {
+    let state = Arc::new(App {
+        store,
+        identity,
+        checkpoints,
+    });
     Router::new()
         .route("/health", get(health))
         .route("/v1/profiles", get(list_profiles))
@@ -48,6 +64,8 @@ pub fn router_with_identity(
         .route("/v1/registry/:id", get(registry_item))
         .route("/v1/verify", post(verify_by_id))
         .route("/v1/verify/:id", get(verify_public))
+        .route("/v1/checkpoint", get(get_checkpoint))
+        .route("/v1/checkpoint/inclusion/:id", get(get_inclusion))
         .with_state(state.clone())
         .layer(middleware::from_fn_with_state(state, auth))
         .layer(TraceLayer::new_for_http())
@@ -74,7 +92,8 @@ async fn auth(State(app): State<Arc<App>>, mut req: Request<Body>, next: Next) -
     let public = path == "/health"
         || path == "/v1/profiles"
         || path.starts_with("/v1/registry")
-        || path.starts_with("/v1/verify");
+        || path.starts_with("/v1/verify")
+        || path.starts_with("/v1/checkpoint");
     if public {
         return next.run(req).await;
     }
@@ -353,4 +372,28 @@ impl IntoResponse for ApiError {
         )
             .into_response()
     }
+}
+
+async fn get_checkpoint(State(app): State<Arc<App>>) -> Result<Json<Checkpoint>, ApiError> {
+    let service = app
+        .checkpoints
+        .clone()
+        .ok_or_else(|| ApiError::Unavailable("checkpoint signing is not configured".into()))?;
+    let artifacts = app.store.public_registry().await;
+    Ok(Json(service.checkpoint(&artifacts)))
+}
+
+async fn get_inclusion(
+    State(app): State<Arc<App>>,
+    Path(id): Path<String>,
+) -> Result<Json<TransparencyReceipt>, ApiError> {
+    let service = app
+        .checkpoints
+        .clone()
+        .ok_or_else(|| ApiError::Unavailable("checkpoint signing is not configured".into()))?;
+    let artifacts = app.store.public_registry().await;
+    service
+        .inclusion(&artifacts, &id)
+        .map(Json)
+        .ok_or(ApiError::NotFound(id))
 }
