@@ -13,4 +13,4 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   exit 0
 fi
 
-gitleaks git --staged --redact --no-banner --exit-code 1
+gitleaks git --staged --config .gitleaks.toml --redact --no-banner --exit-code 1
