@@ -1,6 +1,7 @@
 //! Internet Evidence Layer: proof profiles, artifacts, attestations and registry.
 #![forbid(unsafe_code)]
 
+pub mod anchor;
 pub mod billing;
 pub mod checkpoint;
 pub mod domain;
