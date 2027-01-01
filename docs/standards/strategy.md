@@ -17,13 +17,15 @@ Also done: AuthZEN 1.0 PDP (`/access/v1/evaluation`, 13 tests); COAZ-MCP enforce
 [patent commitment](../../spec/PATENT-POLICY.md) and a [bounty](../../spec/BOUNTY.md) for a second,
 external implementation.
 
-Not built: `COSE_Sign1` envelope (the receipt is canonical JSON + Ed25519, not yet a SCITT Signed
-Statement), transparency-log anchoring, mapping of `escalate` to AuthZEN Access Request & Approval
-1.0, **any implementation outside this repository**, and a home in a neutral foundation. Trademark
+Not built: **registration with a public transparency service** (the `COSE_Sign1` envelope and its
+offline verify now exist — `evidence-core/src/cose.rs`, 6 tests; `proof-registry/src/transparency.rs`
+issues a Merkle/checkpoint inclusion proof — but no live public log is connected), mapping of
+`escalate` to AuthZEN Access Request & Approval 1.0, **any implementation outside this repository**,
+and a home in a neutral foundation. Trademark
 "Aether-verified" is not used until a third-party implementation passes the vectors.
 
 **Read this before claiming anything:** two vendors already ship a portable action receipt
-(AgentVeil, and Hush moving that way) — see competitive landscape §1a.
+(AgentVeil, and Hush moving that way) — see [competitive landscape §1a](../business/competitive-landscape.md).
 The format is not the moat; the **neutral interface + open profile + retention + distribution** is.
 
 ## 1. Realistic ambition
@@ -114,4 +116,4 @@ node --experimental-strip-types --test sdk/typescript/src/receipt.test.ts
 
 Related: [regulatory crosswalk](regulatory-crosswalk.md) ·
 [action receipt v1.0](../../spec/action-receipt-v1.0.md) · [freeze policy](../../spec/FREEZE-POLICY.md) ·
-[implementations](../../spec/IMPLEMENTATIONS.md) · scope and metrics
+[implementations](../../spec/IMPLEMENTATIONS.md) · [scope and metrics](../product/scope-and-metrics.md)
